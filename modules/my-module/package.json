@@ -1,0 +1,6 @@
+{
+  "name": "my-module",
+  "version": "1.0.0",
+  "main": "src/MyModule.ts",
+  "types": "src/MyModule.ts"
+}
