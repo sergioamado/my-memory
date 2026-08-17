@@ -1,22 +1,25 @@
 package expo.modules.mymodule
 
-import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
 import android.util.Log
-import android.widget.Toast
 
 class AlarmReceiver : BroadcastReceiver() {
 
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(
+        context: Context,
+        intent: Intent
+    ) {
 
         val idAlarme =
-            intent.getStringExtra("idAlarme") ?: "desconhecido"
+            intent.getStringExtra("idAlarme")
+                ?: "desconhecido"
 
         val tipo =
-            intent.getStringExtra("tipo") ?: "sem_tipo"
+            intent.getStringExtra("tipo")
+                ?: "sem_tipo"
 
         Log.d(
             "MyMemory",
@@ -24,38 +27,48 @@ class AlarmReceiver : BroadcastReceiver() {
         )
 
         /*
-         * Acorda a tela
+         * Acorda a tela imediatamente.
          */
         val powerManager =
-            context.getSystemService(Context.POWER_SERVICE) as PowerManager
+            context.getSystemService(
+                Context.POWER_SERVICE
+            ) as PowerManager
 
-        val wakeLock = powerManager.newWakeLock(
-            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
-                PowerManager.ACQUIRE_CAUSES_WAKEUP or
-                PowerManager.ON_AFTER_RELEASE,
-            "MyMemory:AlarmWakeLock"
-        )
+        val wakeLock =
+            powerManager.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
+                    PowerManager.ACQUIRE_CAUSES_WAKEUP or
+                    PowerManager.ON_AFTER_RELEASE,
+                "MyMemory:AlarmReceiverWakeLock"
+            )
 
         wakeLock.acquire(5000)
 
         /*
-         * Desbloqueio visual do Keyguard.
-         * Não remove a segurança do aparelho;
-         * apenas permite que a atividade/notificação
-         * apareça sobre a tela bloqueada.
+         * Abre a tela do alarme.
          */
-        val keyguardManager =
-            context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
-
-        Log.d(
-            "MyMemory",
-            "Tela bloqueada: ${keyguardManager.isKeyguardLocked}"
-        )
-
-        Toast.makeText(
+        val activityIntent = Intent(
             context,
-            "ALARME TOCOU: $idAlarme",
-            Toast.LENGTH_LONG
-        ).show()
+            AlarmActivity::class.java
+        ).apply {
+
+            putExtra(
+                "idAlarme",
+                idAlarme
+            )
+
+            putExtra(
+                "tipo",
+                tipo
+            )
+
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+        }
+
+        context.startActivity(activityIntent)
     }
 }
