@@ -1,4 +1,5 @@
 import React, {
+  useEffect,
   useState,
 } from 'react';
 
@@ -15,7 +16,10 @@ import { criarTarefa } from './src/models/Task';
 import {
   criarTarefaComAlarme,
   editarTarefa,
+  excluirTarefa,
 } from './src/services/taskService';
+
+import { verificarPermissoesAlarme } from './src/services/permissionService';
 
 
 export default function App() {
@@ -25,31 +29,54 @@ export default function App() {
 
 
   /*
+   * Ao abrir o app, garante as permissões do alarme.
+   */
+  useEffect(() => {
+    verificarPermissoesAlarme().catch(erro =>
+      console.error('ERRO AO VERIFICAR PERMISSÕES:', erro)
+    );
+  }, []);
+
+
+  /*
    * CRIA ALARME PARA +10 SEGUNDOS
    */
   const criarTeste = async () => {
 
     try {
+const tarefa =
+  criarTarefa({
 
-      const tarefa =
-        criarTarefa({
+    id:
+      `recorrencia_min_${Date.now()}`,
 
-          id:
-            `edicao_${Date.now()}`,
+    titulo:
+      'Teste recorrência 1 minuto',
 
-          titulo:
-            'Teste de edição',
+    tipo:
+      'teste_recorrencia',
 
-          tipo:
-            'teste',
+    descricao:
+      'Alarme recorrente a cada 1 minuto',
 
-          descricao:
-            'Primeiro horário: +10 segundos',
+    timestamp:
+      new Date(
+        Date.now() + 10000
+      ).toISOString(),
 
-          timestamp:
-            Date.now() + 10000,
+    recorrente:
+      true,
 
-        });
+    tipoRecorrencia:
+      'intervalo',
+
+    intervaloValor:
+      1,
+
+    intervaloUnidade:
+      'minutos',
+
+  });
 
 
       console.log(
@@ -130,7 +157,9 @@ export default function App() {
           'Horário alterado para +20 segundos',
 
         timestamp:
-          Date.now() + 20000,
+  new Date(
+    Date.now() + 20000
+  ).toISOString(),
 
       };
 
@@ -196,6 +225,65 @@ export default function App() {
     }
   };
 
+  /*
+ * ============================================================
+ * EXCLUIR TAREFA DE TESTE
+ * ============================================================
+ */
+const excluirTeste = async () => {
+
+  if (!tarefaTeste) {
+
+    Alert.alert(
+      'Aviso',
+      'Primeiro crie uma tarefa.'
+    );
+
+    return;
+  }
+
+  try {
+
+    const id =
+      tarefaTeste.id;
+
+    console.log(
+      'INICIANDO EXCLUSÃO:',
+      id
+    );
+
+    await excluirTarefa(
+      id
+    );
+
+    setTarefaTeste(
+      null
+    );
+
+    console.log(
+      'TAREFA EXCLUÍDA:',
+      id
+    );
+
+    Alert.alert(
+      'Tarefa excluída',
+      'A tarefa foi removida e o alarme foi cancelado.'
+    );
+
+  } catch (erro) {
+
+    console.error(
+      'ERRO AO EXCLUIR:',
+      erro
+    );
+
+    Alert.alert(
+      'Erro',
+      String(erro)
+    );
+  }
+};
+
 
   return (
     <View style={styles.container}>
@@ -234,6 +322,18 @@ export default function App() {
         </Text>
 
       </TouchableOpacity>
+
+      <TouchableOpacity
+  style={styles.botaoExcluir}
+  onPress={excluirTeste}
+  activeOpacity={0.7}
+>
+
+  <Text style={styles.textoBotao}>
+    EXCLUIR TAREFA
+  </Text>
+
+</TouchableOpacity>
 
 
       {tarefaTeste && (
@@ -328,5 +428,14 @@ const styles = StyleSheet.create({
     fontSize: 16,
     marginBottom: 8,
   },
+
+  botaoExcluir: {
+  backgroundColor: '#e74c3c',
+  padding: 16,
+  borderRadius: 8,
+  marginBottom: 30,
+  minWidth: 240,
+  alignItems: 'center',
+},
 
 });

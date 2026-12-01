@@ -3,10 +3,24 @@ package expo.modules.mymodule
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.PowerManager
 import android.util.Log
 
+/*
+ * ============================================================
+ * DISPARO DO ALARME
+ * ============================================================
+ *
+ * 1. Lê os dados do alarme no armazenamento nativo.
+ *    Sem dados = alarme cancelado -> ignora.
+ * 2. Exibe a notificação de alarme (abre a AlarmActivity).
+ * 3. Recorrente: agenda a próxima ocorrência.
+ *    Não recorrente: remove os dados.
+ */
 class AlarmReceiver : BroadcastReceiver() {
+
+    companion object {
+        private const val TAG = "MyMemory"
+    }
 
     override fun onReceive(
         context: Context,
@@ -14,172 +28,57 @@ class AlarmReceiver : BroadcastReceiver() {
     ) {
 
         val idAlarme =
-            intent.getStringExtra(
-                "idAlarme"
-            ) ?: "desconhecido"
+            intent.getStringExtra(AlarmScheduler.EXTRA_ID_ALARME)
 
-        val tipo =
-            intent.getStringExtra(
-                "tipo"
-            ) ?: "sem_tipo"
+        Log.d(TAG, "================================================")
+        Log.d(TAG, "ALARME DISPARADO: id=$idAlarme")
 
-        val recorrente =
-            intent.getBooleanExtra(
-                "recorrente",
-                false
+        if (idAlarme == null) {
+            Log.e(TAG, "ALARME SEM ID. IGNORADO.")
+            return
+        }
+
+        val dados =
+            AlarmScheduler.obterDados(context, idAlarme)
+
+        if (dados == null) {
+            Log.d(TAG, "ALARME IGNORADO: FOI CANCELADO. id=$idAlarme")
+            return
+        }
+
+        AlarmNotification.mostrar(context, dados)
+
+        if (!dados.recorrente) {
+            AlarmScheduler.removerDados(context, idAlarme)
+            Log.d(TAG, "ALARME NÃO RECORRENTE. CONCLUÍDO.")
+            return
+        }
+
+        val proximo =
+            AlarmScheduler.calcularProximaOcorrencia(dados)
+
+        if (proximo == null) {
+            AlarmScheduler.removerDados(context, idAlarme)
+            Log.e(
+                TAG,
+                "RECORRÊNCIA NÃO PÔDE SER CALCULADA. " +
+                    "ALARME ENCERRADO. id=$idAlarme"
             )
+            return
+        }
 
-        val intervalo =
-            intent.getStringExtra(
-                "intervaloRecorrencia"
+        val agendado =
+            AlarmScheduler.agendar(
+                context,
+                dados.copy(timestamp = proximo)
             )
 
         Log.d(
-            "MyMemory",
-            "ALARM DISPARADO: " +
-                "id=$idAlarme " +
-                "tipo=$tipo " +
-                "recorrente=$recorrente " +
-                "intervalo=$intervalo"
+            TAG,
+            "PRÓXIMA RECORRÊNCIA: id=$idAlarme " +
+                "timestamp=$proximo " +
+                "iso=${java.time.Instant.ofEpochMilli(proximo)} " +
+                "agendado=$agendado"
         )
-
-        /*
-         * Acorda a tela.
-         */
-        val powerManager =
-            context.getSystemService(
-                Context.POWER_SERVICE
-            ) as PowerManager
-
-        val wakeLock =
-            powerManager.newWakeLock(
-                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
-                    PowerManager.ACQUIRE_CAUSES_WAKEUP or
-                    PowerManager.ON_AFTER_RELEASE,
-                "MyMemory:AlarmReceiverWakeLock"
-            )
-
-        wakeLock.acquire(5000)
-
-        /*
-         * Abre a tela do alarme.
-         */
-        val activityIntent =
-            Intent(
-                context,
-                AlarmActivity::class.java
-            ).apply {
-
-                putExtra(
-                    "idAlarme",
-                    idAlarme
-                )
-
-                putExtra(
-                    "tipo",
-                    tipo
-                )
-
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP
-                )
-            }
-
-        context.startActivity(
-            activityIntent
-        )
-
-        /*
-         * Se for recorrente,
-         * agenda somente a próxima ocorrência.
-         */
-        if (recorrente) {
-
-            when (intervalo) {
-
-                "minutos" -> {
-
-                    val intervaloMinutos =
-                        intent.getIntExtra(
-                            "intervaloMinutos",
-                            0
-                        )
-
-                    if (intervaloMinutos > 0) {
-
-                        val proximoTimestamp =
-                            System.currentTimeMillis() +
-                                (
-                                    intervaloMinutos *
-                                        60L *
-                                        1000L
-                                )
-
-                        Log.d(
-                            "MyMemory",
-                            "PRÓXIMA RECORRÊNCIA: " +
-                                "intervalo=${intervaloMinutos}min " +
-                                "timestamp=$proximoTimestamp"
-                        )
-
-                        AlarmScheduler.agendar(
-                            context,
-                            proximoTimestamp,
-                            idAlarme,
-                            tipo,
-                            true,
-                            "minutos",
-                            intervaloMinutos
-                        )
-
-                    } else {
-
-                        Log.e(
-                            "MyMemory",
-                            "INTERVALO DE MINUTOS INVÁLIDO: " +
-                                "$intervaloMinutos"
-                        )
-                    }
-                }
-
-                "diaria" -> {
-
-                    val proximoTimestamp =
-                        System.currentTimeMillis() +
-                            (
-                                24L *
-                                    60L *
-                                    60L *
-                                    1000L
-                            )
-
-                    Log.d(
-                        "MyMemory",
-                        "PRÓXIMA OCORRÊNCIA DIÁRIA: " +
-                            proximoTimestamp
-                    )
-
-                    AlarmScheduler.agendar(
-                        context,
-                        proximoTimestamp,
-                        idAlarme,
-                        tipo,
-                        true,
-                        "diaria"
-                    )
-                }
-
-                else -> {
-
-                    Log.w(
-                        "MyMemory",
-                        "TIPO DE RECORRÊNCIA NÃO IMPLEMENTADO: " +
-                            intervalo
-                    )
-                }
-            }
-        }
     }
 }

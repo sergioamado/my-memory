@@ -1,132 +1,204 @@
 package expo.modules.mymodule
 
 import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.media.MediaPlayer
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class AlarmActivity : Activity() {
+
+    companion object {
+
+        private const val EXTRA_ID = "idAlarme"
+        private const val EXTRA_TITULO = "titulo"
+        private const val EXTRA_TIPO = "tipo"
+
+        fun criarIntent(
+            context: Context,
+            idAlarme: String,
+            titulo: String,
+            tipo: String
+        ): Intent =
+            Intent(context, AlarmActivity::class.java).apply {
+                putExtra(EXTRA_ID, idAlarme)
+                putExtra(EXTRA_TITULO, titulo)
+                putExtra(EXTRA_TIPO, tipo)
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+            }
+    }
 
     private var wakeLock: PowerManager.WakeLock? = null
     private var mediaPlayer: MediaPlayer? = null
     private var vibrator: Vibrator? = null
 
+    private var idAlarme = "desconhecido"
+    private var titulo = "Alarme"
+    private var tipo = "sem_tipo"
+
+    private lateinit var textoTitulo: TextView
+    private lateinit var textoTipo: TextView
+    private lateinit var textoHorario: TextView
+    private lateinit var textoId: TextView
+
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        configurarJanela()
+        adquirirWakeLock()
+        montarTela()
+
+        exibirAlarme(intent)
+
+        iniciarSom()
+        iniciarVibracao()
+    }
+
+
+    /*
+     * Um novo alarme disparou com esta tela já aberta (singleTop).
+     * Atualiza os dados; som e vibração continuam.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        exibirAlarme(intent)
+    }
+
+
+    private fun exibirAlarme(intent: Intent) {
+
+        idAlarme = intent.getStringExtra(EXTRA_ID) ?: "desconhecido"
+        titulo = intent.getStringExtra(EXTRA_TITULO) ?: "Alarme"
+        tipo = intent.getStringExtra(EXTRA_TIPO) ?: "sem_tipo"
+
+        textoTitulo.text = titulo
+        textoTipo.text = tipo
+        textoId.text = "ID: $idAlarme"
+        textoHorario.text =
+            SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+
         /*
-         * Mostrar sobre a tela bloqueada
+         * A tela assumiu o alarme: remove a notificação (que estava
+         * tocando o som em loop) para não tocar em dobro.
          */
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
+        AlarmNotification.cancelar(this, idAlarme)
+    }
+
+
+    /*
+     * ============================================================
+     * JANELA
+     * ============================================================
+     */
+
+    private fun configurarJanela() {
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
         } else {
+            @Suppress("DEPRECATION")
             window.addFlags(
                 WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
                     WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             )
         }
 
-        window.addFlags(
-            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-        )
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
 
-        /*
-         * Acorda a tela
-         */
+    private fun adquirirWakeLock() {
+
         val powerManager =
             getSystemService(POWER_SERVICE) as PowerManager
 
-        wakeLock = powerManager.newWakeLock(
-            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
-                PowerManager.ACQUIRE_CAUSES_WAKEUP,
-            "MyMemory:AlarmActivityWakeLock"
-        )
+        @Suppress("DEPRECATION")
+        wakeLock =
+            powerManager.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
+                    PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                "MyMemory:AlarmActivityWakeLock"
+            ).apply {
+                acquire(10 * 60 * 1000L)
+            }
+    }
 
-        wakeLock?.acquire(10 * 60 * 1000L)
 
-        /*
-         * Dados do alarme
-         */
-        val idAlarme =
-            intent.getStringExtra("idAlarme")
-                ?: "desconhecido"
+    /*
+     * ============================================================
+     * INTERFACE
+     * ============================================================
+     */
 
-        val tipo =
-            intent.getStringExtra("tipo")
-                ?: "sem_tipo"
+    private fun montarTela() {
 
-        /*
-         * Interface
-         */
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(40, 40, 40, 40)
-        }
-
-        val titulo = TextView(this).apply {
-            text = "🔔 ALARME"
-            textSize = 32f
-            gravity = Gravity.CENTER
-        }
-
-        val tarefa = TextView(this).apply {
-            text = when (tipo.lowercase()) {
-                "agua" -> "Beber água"
-                "trabalho" -> "Trabalho"
-                else -> tipo
+        val layout =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(40, 40, 40, 40)
             }
 
-            textSize = 28f
-            gravity = Gravity.CENTER
-            setPadding(0, 40, 0, 20)
-        }
-
-        val identificador = TextView(this).apply {
-            text = "ID: $idAlarme"
-            textSize = 16f
-            gravity = Gravity.CENTER
-        }
-
-        val parar = Button(this).apply {
-            text = "PARAR"
-            textSize = 20f
-
-            setOnClickListener {
-                pararAlarme()
+        fun texto(tamanho: Float, topo: Int = 0, base: Int = 0) =
+            TextView(this).apply {
+                textSize = tamanho
+                gravity = Gravity.CENTER
+                setPadding(0, topo, 0, base)
             }
-        }
 
-        val adiar = Button(this).apply {
-            text = "ADIAR 10 MIN"
-            textSize = 20f
+        val cabecalho = texto(32f).apply { text = "🔔 ALARME" }
 
-            setOnClickListener {
-                adiarAlarme(idAlarme, tipo)
+        textoTitulo = texto(28f, topo = 40, base = 20)
+        textoTipo = texto(20f)
+        textoHorario = texto(24f, topo = 20, base = 20)
+        textoId = texto(14f)
+
+        val parar =
+            Button(this).apply {
+                text = "PARAR"
+                textSize = 20f
+                setOnClickListener { pararAlarme() }
             }
-        }
 
-        layout.addView(titulo)
-        layout.addView(tarefa)
-        layout.addView(identificador)
+        val adiar =
+            Button(this).apply {
+                text = "ADIAR 10 MIN"
+                textSize = 20f
+                setOnClickListener { adiarAlarme() }
+            }
+
+        layout.addView(cabecalho)
+        layout.addView(textoTitulo)
+        layout.addView(textoTipo)
+        layout.addView(textoHorario)
+        layout.addView(textoId)
 
         layout.addView(
             parar,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                setMargins(0, 60, 0, 20)
-            }
+            ).apply { setMargins(0, 60, 0, 20) }
         )
 
         layout.addView(
@@ -138,162 +210,137 @@ class AlarmActivity : Activity() {
         )
 
         setContentView(layout)
-
-        /*
-         * Inicia som e vibração
-         */
-        iniciarSom()
-        iniciarVibracao()
     }
 
+
+    /*
+     * ============================================================
+     * SOM E VIBRAÇÃO
+     * ============================================================
+     */
+
+    /*
+     * USAGE_ALARM: o som segue o volume de ALARME do celular,
+     * e não o de mídia. Assim toca mesmo com a mídia no mudo.
+     */
     private fun iniciarSom() {
 
+        if (mediaPlayer != null) {
+            return
+        }
+
         try {
+            mediaPlayer =
+                MediaPlayer().apply {
 
-            mediaPlayer = MediaPlayer.create(
-                this,
-                R.raw.alarm
-            )
+                    setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(
+                                AudioAttributes.CONTENT_TYPE_SONIFICATION
+                            )
+                            .build()
+                    )
 
-            mediaPlayer?.isLooping = true
+                    resources.openRawResourceFd(R.raw.alarm).use { afd ->
+                        setDataSource(
+                            afd.fileDescriptor,
+                            afd.startOffset,
+                            afd.length
+                        )
+                    }
 
-            mediaPlayer?.start()
+                    isLooping = true
+                    prepare()
+                    start()
+                }
 
         } catch (e: Exception) {
-
-            e.printStackTrace()
+            android.util.Log.e("MyMemory", "ERRO AO TOCAR SOM DO ALARME", e)
+            mediaPlayer?.release()
+            mediaPlayer = null
         }
     }
 
     private fun iniciarVibracao() {
 
-        vibrator = if (
-            android.os.Build.VERSION.SDK_INT >=
-            android.os.Build.VERSION_CODES.S
-        ) {
+        vibrator =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (getSystemService(VIBRATOR_MANAGER_SERVICE) as VibratorManager)
+                    .defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(VIBRATOR_SERVICE) as Vibrator
+            }
 
-            val vibratorManager =
-                getSystemService(
-                    VIBRATOR_MANAGER_SERVICE
-                ) as VibratorManager
+        val padrao = longArrayOf(0, 800, 400, 800, 400)
 
-            vibratorManager.defaultVibrator
-
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator?.vibrate(VibrationEffect.createWaveform(padrao, 0))
         } else {
-
             @Suppress("DEPRECATION")
-            getSystemService(
-                VIBRATOR_SERVICE
-            ) as Vibrator
-        }
-
-        /*
-         * 0 ms = começa imediatamente
-         * 800 ms = vibra
-         * 400 ms = pausa
-         */
-        val pattern = longArrayOf(
-            0,
-            800,
-            400,
-            800,
-            400
-        )
-
-        if (
-            android.os.Build.VERSION.SDK_INT >=
-            android.os.Build.VERSION_CODES.O
-        ) {
-
-            val effect =
-                VibrationEffect.createWaveform(
-                    pattern,
-                    0
-                )
-
-            vibrator?.vibrate(effect)
-
-        } else {
-
-            @Suppress("DEPRECATION")
-            vibrator?.vibrate(pattern, 0)
+            vibrator?.vibrate(padrao, 0)
         }
     }
 
     private fun pararSom() {
-
         mediaPlayer?.let {
-
-            if (it.isPlaying) {
-                it.stop()
-            }
-
+            if (it.isPlaying) it.stop()
             it.release()
         }
-
         mediaPlayer = null
     }
 
     private fun pararVibracao() {
-
         vibrator?.cancel()
         vibrator = null
     }
 
-    private fun pararAlarme() {
+    private fun liberarWakeLock() {
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
+    }
 
+
+    /*
+     * ============================================================
+     * AÇÕES
+     * ============================================================
+     */
+
+    private fun pararAlarme() {
         pararSom()
         pararVibracao()
-
-        wakeLock?.let {
-
-            if (it.isHeld) {
-                it.release()
-            }
-        }
-
+        liberarWakeLock()
         finish()
     }
 
-    private fun adiarAlarme(
-    idAlarme: String,
-    tipo: String
-) {
+    private fun adiarAlarme() {
 
-    val sucesso =
-        AlarmScheduler.adiar(
-            this,
-            idAlarme,
-            tipo,
-            10
-        )
+        val sucesso =
+            AlarmScheduler.adiar(
+                context = this,
+                idAlarme = idAlarme,
+                titulo = titulo,
+                tipo = tipo,
+                minutos = 10
+            )
 
-    if (sucesso) {
-
-        pararAlarme()
-
-    } else {
-
-        android.widget.Toast.makeText(
-            this,
-            "Não foi possível adiar o alarme",
-            android.widget.Toast.LENGTH_LONG
-        ).show()
+        if (sucesso) {
+            pararAlarme()
+        } else {
+            Toast.makeText(
+                this,
+                "Não foi possível adiar o alarme",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
-}
 
     override fun onDestroy() {
-
         pararSom()
         pararVibracao()
-
-        wakeLock?.let {
-
-            if (it.isHeld) {
-                it.release()
-            }
-        }
-
+        liberarWakeLock()
         super.onDestroy()
     }
 }

@@ -2,23 +2,68 @@
 
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!--
+        Alarme exato.
+
+        - Android 12 (API 31/32): SCHEDULE_EXACT_ALARM (concedida por padrão).
+        - Android 13+ (API 33+): USE_EXACT_ALARM, concedida automaticamente
+          para apps cuja função principal é alarme/lembrete.
+    -->
     <uses-permission
-        android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+
+    <uses-permission
+        android:name="android.permission.USE_EXACT_ALARM" />
+
+    <!-- Notificação do alarme (pedida em tempo de execução no Android 13+). -->
+    <uses-permission
+        android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Abrir a tela do alarme por cima de tudo / tela bloqueada. -->
+    <uses-permission
+        android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
+    <!-- Reagendar os alarmes após reiniciar o celular. -->
+    <uses-permission
+        android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <uses-permission
         android:name="android.permission.WAKE_LOCK" />
 
+    <uses-permission
+        android:name="android.permission.VIBRATE" />
+
     <application>
 
+        <!--
+            taskAffinity vazio + excludeFromRecents: a tela do alarme roda
+            em uma task própria e não traz o app inteiro para frente.
+        -->
         <activity
             android:name=".AlarmActivity"
             android:exported="false"
             android:showWhenLocked="true"
-            android:turnScreenOn="true" />
+            android:turnScreenOn="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:excludeFromRecents="true" />
 
         <receiver
             android:name=".AlarmReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+
+        </receiver>
 
     </application>
 

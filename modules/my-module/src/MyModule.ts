@@ -10,21 +10,15 @@ import {
 declare class MyModule
   extends NativeModule<MyModuleEvents> {
 
-  PI: number;
-
-  hello(): string;
-
-  setValueAsync(
-    value: string
-  ): Promise<void>;
-
   agendarAlarme(
-    timestamp: number,
+    timestampISO: string,
     idAlarme: string,
+    titulo: string,
     tipo: string,
     recorrente: boolean,
-    intervaloRecorrencia: string | null,
-    intervaloMinutos: number
+    tipoRecorrencia: string | null,
+    intervaloValor: number | null,
+    recorrenciaJson: string
   ): Promise<boolean>;
 
   cancelarAlarme(
@@ -33,9 +27,22 @@ declare class MyModule
 
   adiarAlarme(
     idAlarme: string,
+    titulo: string,
     tipo: string,
     minutos: number
   ): Promise<boolean>;
+
+  /** Android 12+: o app pode agendar alarmes exatos? */
+  podeAgendarAlarmeExato(): boolean;
+
+  /** Android 14+: o app pode abrir a tela do alarme em tela cheia? */
+  podeUsarTelaCheia(): boolean;
+
+  /** Abre as Configurações para liberar alarmes exatos. */
+  abrirConfiguracaoAlarmeExato(): boolean;
+
+  /** Abre as Configurações para liberar notificações em tela cheia. */
+  abrirConfiguracaoTelaCheia(): boolean;
 }
 
 export default requireNativeModule<MyModule>(

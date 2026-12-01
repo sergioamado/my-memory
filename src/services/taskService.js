@@ -8,18 +8,57 @@ import {
 } from '../storage/taskStorage';
 
 
+/*
+ * MONTA JSON DA RECORRÊNCIA
+ */
+
+function montarRecorrenciaJson(tarefa) {
+
+  return JSON.stringify({
+    intervaloUnidade:
+      tarefa.intervaloUnidade ?? null,
+
+    diasSemana:
+      tarefa.diasSemana ?? [],
+  });
+}
+
+
+/*
+ * AGENDA UMA TAREFA NO ANDROID
+ */
+
+async function agendarTarefaNoAndroid(tarefa) {
+
+  return await MyModule.agendarAlarme(
+    tarefa.timestamp,
+    tarefa.id,
+    tarefa.titulo,
+    tarefa.tipo,
+    tarefa.recorrente ?? false,
+    tarefa.tipoRecorrencia ?? null,
+    tarefa.intervaloValor ?? null,
+    montarRecorrenciaJson(tarefa)
+  );
+}
+
+
+/*
+ * CRIAR TAREFA COM ALARME
+ */
+
 export async function criarTarefaComAlarme(tarefa) {
 
   const sucesso =
-    await MyModule.agendarAlarme(
-      tarefa.timestamp,
-      tarefa.id,
-      tarefa.tipo,
-      tarefa.recorrente,
-      tarefa.intervaloRecorrencia
-    );
+    await agendarTarefaNoAndroid(tarefa);
+
+  console.log(
+    'ALARME CRIADO:',
+    sucesso
+  );
 
   if (!sucesso) {
+
     throw new Error(
       'Não foi possível agendar o alarme.'
     );
@@ -31,15 +70,82 @@ export async function criarTarefaComAlarme(tarefa) {
 }
 
 
+/*
+ * LISTAR TAREFAS
+ */
+
 export async function listarTarefas() {
+
   return await carregarTarefas();
+
 }
 
+/*
+ * EXCLUIR TAREFA
+ */
+export async function excluirTarefa(idAlarme) {
+
+  console.log(
+    '========================================'
+  );
+
+  console.log(
+    'INICIANDO EXCLUSÃO:',
+    idAlarme
+  );
+
+  /*
+   * CANCELA O ALARME NO ANDROID
+   */
+  const cancelado =
+    await MyModule.cancelarAlarme(
+      idAlarme
+    );
+
+  console.log(
+    'ALARME CANCELADO:',
+    cancelado
+  );
+
+  if (!cancelado) {
+
+    throw new Error(
+      'Não foi possível cancelar o alarme.'
+    );
+  }
+
+  /*
+   * REMOVE A TAREFA DO STORAGE
+   */
+  await removerTarefa(
+    idAlarme
+  );
+
+  console.log(
+    'TAREFA REMOVIDA COM SUCESSO:',
+    idAlarme
+  );
+
+  console.log(
+    '========================================'
+  );
+
+  return true;
+}
+
+
+/*
+ * EDITAR TAREFA
+ */
 
 export async function editarTarefa(
   tarefaAtualizada,
   tarefaAnterior
 ) {
+
+  console.log(
+    '========================================'
+  );
 
   console.log(
     'EDITANDO TAREFA:',
@@ -60,10 +166,15 @@ export async function editarTarefa(
     ).toLocaleString()
   );
 
+  console.log(
+    '========================================'
+  );
+
 
   /*
-   * 1. Cancela o alarme existente.
+   * CANCELA O ALARME ANTIGO
    */
+
   const cancelado =
     await MyModule.cancelarAlarme(
       tarefaAnterior.id
@@ -74,7 +185,6 @@ export async function editarTarefa(
     cancelado
   );
 
-
   if (!cancelado) {
 
     throw new Error(
@@ -84,18 +194,28 @@ export async function editarTarefa(
 
 
   /*
-   * 2. Agenda o novo horário,
-   * preservando as configurações
-   * de recorrência.
+   * AGENDA O NOVO ALARME
    */
-  const agendado =
-    await MyModule.agendarAlarme(
-      tarefaAtualizada.timestamp,
-      tarefaAtualizada.id,
-      tarefaAtualizada.tipo,
-      tarefaAtualizada.recorrente,
-      tarefaAtualizada.intervaloRecorrencia
+
+  let agendado = false;
+
+  try {
+
+    agendado =
+      await agendarTarefaNoAndroid(
+        tarefaAtualizada
+      );
+
+  } catch (erro) {
+
+    console.error(
+      'ERRO AO AGENDAR NOVO ALARME:',
+      erro
     );
+
+    agendado = false;
+  }
+
 
   console.log(
     'NOVO ALARME AGENDADO:',
@@ -104,34 +224,59 @@ export async function editarTarefa(
 
 
   /*
-   * 3. Se o novo agendamento falhar,
-   * restaura o alarme anterior com
-   * todas as configurações originais.
+   * SE FALHOU, RESTAURA O ALARME ANTERIOR
    */
+
   if (!agendado) {
 
     console.log(
-      'FALHA NO NOVO ALARME. RESTAURANDO O ANTERIOR...'
+      'FALHA NO NOVO ALARME.'
     );
 
-    await MyModule.agendarAlarme(
-      tarefaAnterior.timestamp,
-      tarefaAnterior.id,
-      tarefaAnterior.tipo,
-      tarefaAnterior.recorrente,
-      tarefaAnterior.intervaloRecorrencia
+    console.log(
+      'RESTAURANDO ALARME ANTERIOR...'
     );
+
+    let restaurado = false;
+
+    try {
+
+      restaurado =
+        await agendarTarefaNoAndroid(
+          tarefaAnterior
+        );
+
+    } catch (erro) {
+
+      console.error(
+        'ERRO AO RESTAURAR ALARME ANTERIOR:',
+        erro
+      );
+
+      restaurado = false;
+    }
+
+
+    if (restaurado) {
+
+      throw new Error(
+        'Não foi possível agendar o novo alarme. ' +
+        'O alarme anterior foi restaurado.'
+      );
+    }
+
 
     throw new Error(
-      'Não foi possível agendar o novo alarme. O alarme anterior foi restaurado.'
+      'Não foi possível agendar o novo alarme e também ' +
+      'não foi possível restaurar o alarme anterior.'
     );
   }
 
 
   /*
-   * 4. Só altera o Storage depois
-   * que o novo alarme estiver confirmado.
+   * SALVA A TAREFA ATUALIZADA
    */
+
   const resultado =
     await atualizarTarefa(
       tarefaAtualizada
@@ -143,24 +288,10 @@ export async function editarTarefa(
     resultado
   );
 
+  console.log(
+    '========================================'
+  );
+
 
   return resultado;
-}
-
-
-export async function excluirTarefa(id) {
-
-  const cancelado =
-    await MyModule.cancelarAlarme(
-      id
-    );
-
-  if (!cancelado) {
-
-    throw new Error(
-      'Não foi possível cancelar o alarme.'
-    );
-  }
-
-  await removerTarefa(id);
 }
