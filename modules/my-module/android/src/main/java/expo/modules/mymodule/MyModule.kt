@@ -24,70 +24,83 @@ class MyModule : Module() {
          */
 
         AsyncFunction("agendarAlarme") {
-            timestampISO: String,
+            inicioISO: String,
             idAlarme: String,
             titulo: String,
             tipo: String,
-            recorrente: Boolean,
-            tipoRecorrencia: String?,
-            intervaloValor: Int?,
             recorrenciaJson: String ->
 
             val context =
                 appContext.reactContext
-                    ?: return@AsyncFunction false
-
-
-            Log.d(
-                "MyMemory",
-                "MyModule.agendarAlarme: " +
-                    "id=$idAlarme " +
-                    "timestampISO=$timestampISO " +
-                    "recorrente=$recorrente " +
-                    "tipoRecorrencia=$tipoRecorrencia " +
-                    "intervaloValor=$intervaloValor " +
-                    "recorrenciaJson=$recorrenciaJson"
-            )
-
-
-            val timestamp: Long
-
-            try {
-
-                timestamp =
-                    Instant.parse(
-                        timestampISO
-                    ).toEpochMilli()
-
-            } catch (e: Exception) {
-
-                Log.e(
-                    "MyMemory",
-                    "DATA ISO 8601 INVÁLIDA: $timestampISO",
-                    e
-                )
-
-                return@AsyncFunction false
-            }
-
+                    ?: return@AsyncFunction null
 
             Log.d(
                 "MyMemory",
-                "TIMESTAMP CONVERTIDO: $timestamp"
+                "MyModule.agendarAlarme: id=$idAlarme " +
+                    "inicio=$inicioISO recorrencia=$recorrenciaJson"
             )
 
+            val inicio =
+                try {
+                    Instant.parse(inicioISO).toEpochMilli()
+                } catch (e: Exception) {
+                    Log.e("MyMemory", "DATA ISO 8601 INVÁLIDA: $inicioISO", e)
+                    return@AsyncFunction null
+                }
 
-            return@AsyncFunction AlarmScheduler.agendar(
+            /*
+             * Retorna o horário da primeira ocorrência (ISO 8601),
+             * ou null se não foi possível agendar.
+             */
+            return@AsyncFunction AlarmScheduler.criar(
                 context = context,
-                timestamp = timestamp,
+                inicio = inicio,
                 idAlarme = idAlarme,
                 titulo = titulo,
                 tipo = tipo,
-                recorrente = recorrente,
-                tipoRecorrencia = tipoRecorrencia,
-                intervaloValor = intervaloValor,
                 recorrenciaJson = recorrenciaJson
-            )
+            )?.let { Instant.ofEpochMilli(it).toString() }
+        }
+
+
+        /*
+         * 
+         * PULAR A PRÓXIMA OCORRÊNCIA
+         * 
+         *
+         * Retorna o novo horário (ISO 8601), ou null se não há
+         * outra ocorrência (o alarme é encerrado).
+         */
+
+        AsyncFunction("pularProximaOcorrencia") {
+            idAlarme: String ->
+
+            val context =
+                appContext.reactContext
+                    ?: return@AsyncFunction null
+
+            return@AsyncFunction AlarmScheduler.pularProxima(context, idAlarme)
+                ?.let { Instant.ofEpochMilli(it).toString() }
+        }
+
+
+        /*
+         * 
+         * PRÓXIMA OCORRÊNCIA AGENDADA
+         * 
+         *
+         * ISO 8601, ou null se o alarme não está ativo.
+         */
+
+        Function("obterProximaOcorrencia") {
+            idAlarme: String ->
+
+            val context =
+                appContext.reactContext
+                    ?: return@Function null
+
+            return@Function AlarmScheduler.obterDados(context, idAlarme)
+                ?.let { Instant.ofEpochMilli(it.timestamp).toString() }
         }
 
 

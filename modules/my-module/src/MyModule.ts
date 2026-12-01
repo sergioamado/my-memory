@@ -10,16 +10,31 @@ import {
 declare class MyModule
   extends NativeModule<MyModuleEvents> {
 
+  /**
+   * Agenda o alarme conforme a regra de recorrência (JSON do
+   * campo `recorrencia` da tarefa). Retorna o horário da primeira
+   * ocorrência (ISO 8601) ou null se não foi possível agendar.
+   */
   agendarAlarme(
-    timestampISO: string,
+    inicioISO: string,
     idAlarme: string,
     titulo: string,
     tipo: string,
-    recorrente: boolean,
-    tipoRecorrencia: string | null,
-    intervaloValor: number | null,
     recorrenciaJson: string
-  ): Promise<boolean>;
+  ): Promise<string | null>;
+
+  /**
+   * Pula só a próxima ocorrência. Retorna o novo horário (ISO 8601)
+   * ou null se não há outra ocorrência (alarme encerrado).
+   */
+  pularProximaOcorrencia(
+    idAlarme: string
+  ): Promise<string | null>;
+
+  /** Próxima ocorrência agendada (ISO 8601) ou null se inativo. */
+  obterProximaOcorrencia(
+    idAlarme: string
+  ): string | null;
 
   cancelarAlarme(
     idAlarme: string

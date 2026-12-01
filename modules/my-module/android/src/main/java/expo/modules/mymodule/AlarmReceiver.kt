@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import java.time.Instant
 
 /*
  * ============================================================
@@ -13,8 +14,8 @@ import android.util.Log
  * 1. Lê os dados do alarme no armazenamento nativo.
  *    Sem dados = alarme cancelado -> ignora.
  * 2. Exibe a notificação de alarme (abre a AlarmActivity).
- * 3. Recorrente: agenda a próxima ocorrência.
- *    Não recorrente: remove os dados.
+ * 3. Agenda a próxima ocorrência conforme a regra de
+ *    recorrência, ou encerra o alarme se não houver mais.
  */
 class AlarmReceiver : BroadcastReceiver() {
 
@@ -48,37 +49,13 @@ class AlarmReceiver : BroadcastReceiver() {
 
         AlarmNotification.mostrar(context, dados)
 
-        if (!dados.recorrente) {
-            AlarmScheduler.removerDados(context, idAlarme)
-            Log.d(TAG, "ALARME NÃO RECORRENTE. CONCLUÍDO.")
-            return
-        }
-
-        val proximo =
-            AlarmScheduler.calcularProximaOcorrencia(dados)
-
-        if (proximo == null) {
-            AlarmScheduler.removerDados(context, idAlarme)
-            Log.e(
-                TAG,
-                "RECORRÊNCIA NÃO PÔDE SER CALCULADA. " +
-                    "ALARME ENCERRADO. id=$idAlarme"
-            )
-            return
-        }
-
-        val agendado =
-            AlarmScheduler.agendar(
-                context,
-                dados.copy(timestamp = proximo)
-            )
+        val proxima =
+            AlarmScheduler.avancar(context, dados)
 
         Log.d(
             TAG,
-            "PRÓXIMA RECORRÊNCIA: id=$idAlarme " +
-                "timestamp=$proximo " +
-                "iso=${java.time.Instant.ofEpochMilli(proximo)} " +
-                "agendado=$agendado"
+            "PRÓXIMA OCORRÊNCIA: id=$idAlarme " +
+                (proxima?.let { "em ${Instant.ofEpochMilli(it)}" } ?: "nenhuma")
         )
     }
 }

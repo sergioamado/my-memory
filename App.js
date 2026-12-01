@@ -5,6 +5,7 @@ import React, {
 
 import {
   Alert,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -17,20 +18,137 @@ import {
   criarTarefaComAlarme,
   editarTarefa,
   excluirTarefa,
+  obterProximaOcorrencia,
+  pularProximaOcorrencia,
 } from './src/services/taskService';
 
 import { verificarPermissoesAlarme } from './src/services/permissionService';
 
 
+/*
+ * ============================================================
+ * TELA DE TESTE DA RECORRÊNCIA (FASE 2a)
+ * ============================================================
+ *
+ * Cada botão cria UMA tarefa de teste (a anterior é excluída).
+ * Os horários são calculados a partir de "agora" para dar para
+ * testar em poucos minutos.
+ */
+
+
+/* 'HH:mm' daqui a N minutos (no próximo minuto cheio). */
+function horarioDaqui(minutos) {
+  const d = new Date(Date.now() + minutos * 60_000);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+/* Dia da semana de hoje no padrão do app: 1 = seg ... 7 = dom. */
+function diaSemanaHoje() {
+  const d = new Date().getDay();
+  return d === 0 ? 7 : d;
+}
+
+function emSegundos(segundos) {
+  return new Date(Date.now() + segundos * 1000).toISOString();
+}
+
+function formatar(iso) {
+  return iso ? new Date(iso).toLocaleString() : '—';
+}
+
+
+const CENARIOS = [
+  {
+    nome: 'Única (+10 s)',
+    montar: () => ({
+      inicio: emSegundos(10),
+      recorrencia: { tipo: 'unica' },
+    }),
+  },
+  {
+    nome: 'Intervalo 1 min',
+    montar: () => ({
+      inicio: emSegundos(10),
+      recorrencia: {
+        tipo: 'intervalo',
+        intervalo: { valor: 1, unidade: 'minutos' },
+      },
+    }),
+  },
+  {
+    nome: 'Intervalo 1 min, 3 vezes',
+    montar: () => ({
+      inicio: emSegundos(10),
+      recorrencia: {
+        tipo: 'intervalo',
+        intervalo: { valor: 1, unidade: 'minutos' },
+        termino: { vezes: 3 },
+      },
+    }),
+  },
+  {
+    nome: 'Janela: a cada 1 min, nos próximos 3 min',
+    montar: () => ({
+      recorrencia: {
+        tipo: 'intervalo',
+        intervalo: { valor: 1, unidade: 'minutos' },
+        janela: { inicio: horarioDaqui(1), fim: horarioDaqui(3) },
+      },
+    }),
+  },
+  {
+    nome: 'Diária (próximo minuto)',
+    montar: () => ({
+      recorrencia: { tipo: 'diaria', horario: horarioDaqui(1) },
+    }),
+  },
+  {
+    nome: 'Semanal (hoje, próximo minuto)',
+    montar: () => ({
+      recorrencia: {
+        tipo: 'semanal',
+        horario: horarioDaqui(1),
+        diasSemana: [diaSemanaHoje()],
+      },
+    }),
+  },
+  {
+    nome: 'Mensal: dia de hoje (próximo minuto)',
+    montar: () => ({
+      recorrencia: {
+        tipo: 'mensal',
+        horario: horarioDaqui(1),
+        mensal: { modo: 'dia', dia: new Date().getDate() },
+      },
+    }),
+  },
+  {
+    nome: 'Mensal: "Nª <dia da semana>" de hoje',
+    montar: () => {
+      const n = Math.ceil(new Date().getDate() / 7);
+      return {
+        recorrencia: {
+          tipo: 'mensal',
+          horario: horarioDaqui(1),
+          mensal: {
+            modo: 'posicao',
+            posicao: n >= 5 ? -1 : n,
+            diaSemana: diaSemanaHoje(),
+          },
+        },
+      };
+    },
+  },
+];
+
+
 export default function App() {
 
-  const [tarefaTeste, setTarefaTeste] =
-    useState(null);
+  const [tarefa, setTarefa] = useState(null);
 
 
-  /*
-   * Ao abrir o app, garante as permissões do alarme.
-   */
   useEffect(() => {
     verificarPermissoesAlarme().catch(erro =>
       console.error('ERRO AO VERIFICAR PERMISSÕES:', erro)
@@ -38,328 +156,146 @@ export default function App() {
   }, []);
 
 
-  /*
-   * CRIA ALARME PARA +10 SEGUNDOS
-   */
-  const criarTeste = async () => {
-
+  const executar = async (acao) => {
     try {
-const tarefa =
-  criarTarefa({
+      await acao();
+    } catch (erro) {
+      console.error(erro);
+      Alert.alert('Erro', String(erro.message ?? erro));
+    }
+  };
 
-    id:
-      `recorrencia_min_${Date.now()}`,
 
-    titulo:
-      'Teste recorrência 1 minuto',
+  const criar = (cenario) => executar(async () => {
 
-    tipo:
-      'teste_recorrencia',
+    if (tarefa) {
+      await excluirTarefa(tarefa.id);
+    }
 
-    descricao:
-      'Alarme recorrente a cada 1 minuto',
+    const nova =
+      criarTarefa({
+        id: `teste_${Date.now()}`,
+        titulo: cenario.nome,
+        tipo: 'teste_recorrencia',
+        ...cenario.montar(),
+      });
 
-    timestamp:
-      new Date(
-        Date.now() + 10000
-      ).toISOString(),
+    const agendada = await criarTarefaComAlarme(nova);
 
-    recorrente:
-      true,
+    setTarefa(agendada);
 
-    tipoRecorrencia:
-      'intervalo',
-
-    intervaloValor:
-      1,
-
-    intervaloUnidade:
-      'minutos',
-
+    Alert.alert(
+      'Alarme criado',
+      `Próxima ocorrência:\n${formatar(agendada.proximaOcorrencia)}`
+    );
   });
 
 
-      console.log(
-        'CRIANDO TAREFA:',
-        tarefa
-      );
+  const atualizar = () => executar(async () => {
+    if (!tarefa) return;
+
+    const proxima = obterProximaOcorrencia(tarefa.id);
+
+    setTarefa({
+      ...tarefa,
+      ativo: proxima != null,
+      proximaOcorrencia: proxima,
+    });
+  });
 
 
-      await criarTarefaComAlarme(
-        tarefa
-      );
+  const pular = () => executar(async () => {
+    if (!tarefa) return;
+
+    setTarefa(await pularProximaOcorrencia(tarefa));
+  });
 
 
-      setTarefaTeste(tarefa);
+  /* Edição: vira um alarme único daqui a 20 segundos. */
+  const editar = () => executar(async () => {
+    if (!tarefa) return;
+
+    const atualizada =
+      criarTarefa({
+        ...tarefa,
+        titulo: `${tarefa.titulo} (editado)`,
+        inicio: emSegundos(20),
+        recorrencia: { tipo: 'unica' },
+      });
+
+    setTarefa(await editarTarefa(atualizada, tarefa));
+  });
 
 
-      console.log(
-        'ALARME ORIGINAL CRIADO:',
-        tarefa.id
-      );
+  const excluir = () => executar(async () => {
+    if (!tarefa) return;
 
-
-      Alert.alert(
-        'Alarme criado',
-        'O alarme tocará em 10 segundos.\n\nAgora pressione EDITAR antes que ele toque.'
-      );
-
-
-    } catch (erro) {
-
-      console.error(
-        'ERRO AO CRIAR:',
-        erro
-      );
-
-
-      Alert.alert(
-        'Erro',
-        String(erro)
-      );
-    }
-  };
-
-
-  /*
-   * ALTERA O ALARME:
-   *
-   * +10 segundos
-   *       ↓
-   * cancela
-   *       ↓
-   * +20 segundos
-   */
-  const editarTeste = async () => {
-
-    if (!tarefaTeste) {
-
-      Alert.alert(
-        'Aviso',
-        'Primeiro crie o alarme.'
-      );
-
-      return;
-    }
-
-
-    try {
-
-      const tarefaAnterior =
-        tarefaTeste;
-
-
-      const tarefaAtualizada = {
-
-        ...tarefaAnterior,
-
-        descricao:
-          'Horário alterado para +20 segundos',
-
-        timestamp:
-  new Date(
-    Date.now() + 20000
-  ).toISOString(),
-
-      };
-
-
-      console.log(
-        'EDITANDO TAREFA:',
-        tarefaAnterior.id
-      );
-
-
-      console.log(
-        'HORÁRIO ANTIGO:',
-        new Date(
-          tarefaAnterior.timestamp
-        ).toLocaleTimeString()
-      );
-
-
-      console.log(
-        'NOVO HORÁRIO:',
-        new Date(
-          tarefaAtualizada.timestamp
-        ).toLocaleTimeString()
-      );
-
-
-      const resultado =
-        await editarTarefa(
-          tarefaAtualizada,
-          tarefaAnterior
-        );
-
-
-      setTarefaTeste(
-        resultado
-      );
-
-
-      console.log(
-        'TAREFA EDITADA:',
-        resultado
-      );
-
-
-      Alert.alert(
-        'Alarme alterado',
-        'O alarme antigo foi cancelado.\n\nO novo alarme tocará em aproximadamente 20 segundos.'
-      );
-
-
-    } catch (erro) {
-
-      console.error(
-        'ERRO AO EDITAR:',
-        erro
-      );
-
-
-      Alert.alert(
-        'Erro',
-        String(erro)
-      );
-    }
-  };
-
-  /*
- * ============================================================
- * EXCLUIR TAREFA DE TESTE
- * ============================================================
- */
-const excluirTeste = async () => {
-
-  if (!tarefaTeste) {
-
-    Alert.alert(
-      'Aviso',
-      'Primeiro crie uma tarefa.'
-    );
-
-    return;
-  }
-
-  try {
-
-    const id =
-      tarefaTeste.id;
-
-    console.log(
-      'INICIANDO EXCLUSÃO:',
-      id
-    );
-
-    await excluirTarefa(
-      id
-    );
-
-    setTarefaTeste(
-      null
-    );
-
-    console.log(
-      'TAREFA EXCLUÍDA:',
-      id
-    );
-
-    Alert.alert(
-      'Tarefa excluída',
-      'A tarefa foi removida e o alarme foi cancelado.'
-    );
-
-  } catch (erro) {
-
-    console.error(
-      'ERRO AO EXCLUIR:',
-      erro
-    );
-
-    Alert.alert(
-      'Erro',
-      String(erro)
-    );
-  }
-};
+    await excluirTarefa(tarefa.id);
+    setTarefa(null);
+  });
 
 
   return (
-    <View style={styles.container}>
+    <ScrollView contentContainerStyle={styles.container}>
 
-      <Text style={styles.titulo}>
-        MyMemory
-      </Text>
+      <Text style={styles.titulo}>MyMemory</Text>
+      <Text style={styles.subtitulo}>Teste de recorrência</Text>
 
+      {CENARIOS.map(cenario => (
+        <TouchableOpacity
+          key={cenario.nome}
+          style={styles.botao}
+          onPress={() => criar(cenario)}
+          activeOpacity={0.7}
+        >
+          <Text style={styles.textoBotao}>{cenario.nome}</Text>
+        </TouchableOpacity>
+      ))}
 
-      <Text style={styles.subtitulo}>
-        Teste de edição de alarme
-      </Text>
-
-
-      <TouchableOpacity
-        style={styles.botao}
-        onPress={criarTeste}
-        activeOpacity={0.7}
-      >
-
-        <Text style={styles.textoBotao}>
-          CRIAR ALARME +10s
-        </Text>
-
-      </TouchableOpacity>
-
-
-      <TouchableOpacity
-        style={styles.botaoEditar}
-        onPress={editarTeste}
-        activeOpacity={0.7}
-      >
-
-        <Text style={styles.textoBotao}>
-          EDITAR PARA +20s
-        </Text>
-
-      </TouchableOpacity>
-
-      <TouchableOpacity
-  style={styles.botaoExcluir}
-  onPress={excluirTeste}
-  activeOpacity={0.7}
->
-
-  <Text style={styles.textoBotao}>
-    EXCLUIR TAREFA
-  </Text>
-
-</TouchableOpacity>
-
-
-      {tarefaTeste && (
-
+      {tarefa && (
         <View style={styles.info}>
 
+          <Text style={styles.infoTitulo}>{tarefa.titulo}</Text>
+
           <Text style={styles.infoTexto}>
-            ID: {tarefaTeste.id}
+            Ativo: {tarefa.ativo ? 'sim' : 'não'}
           </Text>
 
           <Text style={styles.infoTexto}>
-            Horário:{' '}
-            {new Date(
-              tarefaTeste.timestamp
-            ).toLocaleTimeString()}
+            Próxima: {formatar(tarefa.proximaOcorrencia)}
           </Text>
 
-          <Text style={styles.infoTexto}>
-            {tarefaTeste.descricao}
+          <Text style={styles.infoCodigo}>
+            {JSON.stringify(tarefa.recorrencia, null, 2)}
           </Text>
+
+          <View style={styles.linha}>
+            <Acao cor="#7f8c8d" texto="Atualizar" onPress={atualizar} />
+            <Acao cor="#8e44ad" texto="Pular próxima" onPress={pular} />
+          </View>
+
+          <View style={styles.linha}>
+            <Acao cor="#f39c12" texto="Editar (+20 s)" onPress={editar} />
+            <Acao cor="#e74c3c" texto="Excluir" onPress={excluir} />
+          </View>
 
         </View>
-
       )}
 
-    </View>
+    </ScrollView>
+  );
+}
+
+
+function Acao({ cor, texto, onPress }) {
+  return (
+    <TouchableOpacity
+      style={[styles.acao, { backgroundColor: cor }]}
+      onPress={onPress}
+      activeOpacity={0.7}
+    >
+      <Text style={styles.textoAcao}>{texto}</Text>
+    </TouchableOpacity>
   );
 }
 
@@ -367,75 +303,80 @@ const excluirTeste = async () => {
 const styles = StyleSheet.create({
 
   container: {
-    flex: 1,
+    flexGrow: 1,
     backgroundColor: '#fff',
     alignItems: 'center',
-    justifyContent: 'center',
     padding: 20,
+    paddingTop: 60,
   },
-
 
   titulo: {
     fontSize: 28,
     fontWeight: 'bold',
-    marginBottom: 10,
+    marginBottom: 4,
   },
-
 
   subtitulo: {
     fontSize: 18,
-    marginBottom: 40,
+    marginBottom: 24,
   },
-
 
   botao: {
     backgroundColor: '#3498db',
-    padding: 16,
+    padding: 14,
     borderRadius: 8,
-    marginBottom: 20,
-    minWidth: 240,
+    marginBottom: 10,
+    width: '100%',
     alignItems: 'center',
   },
-
-
-  botaoEditar: {
-    backgroundColor: '#f39c12',
-    padding: 16,
-    borderRadius: 8,
-    marginBottom: 30,
-    minWidth: 240,
-    alignItems: 'center',
-  },
-
 
   textoBotao: {
     color: '#fff',
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: 'bold',
   },
 
-
   info: {
-    marginTop: 20,
-    padding: 20,
+    marginTop: 16,
+    padding: 16,
     borderRadius: 8,
     backgroundColor: '#eee',
     width: '100%',
   },
 
-
-  infoTexto: {
-    fontSize: 16,
+  infoTitulo: {
+    fontSize: 18,
+    fontWeight: 'bold',
     marginBottom: 8,
   },
 
-  botaoExcluir: {
-  backgroundColor: '#e74c3c',
-  padding: 16,
-  borderRadius: 8,
-  marginBottom: 30,
-  minWidth: 240,
-  alignItems: 'center',
-},
+  infoTexto: {
+    fontSize: 16,
+    marginBottom: 6,
+  },
 
+  infoCodigo: {
+    fontFamily: 'monospace',
+    fontSize: 12,
+    marginVertical: 8,
+  },
+
+  linha: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 10,
+  },
+
+  acao: {
+    flex: 1,
+    padding: 12,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+
+  textoAcao: {
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: 'bold',
+  },
 });

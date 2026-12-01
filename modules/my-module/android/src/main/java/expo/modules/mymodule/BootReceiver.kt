@@ -17,6 +17,8 @@ import android.util.Log
  *
  * Também roda quando:
  * - o app é atualizado;
+ * - o relógio ou o fuso horário do celular muda (os horários
+ *   como "07:00" são recalculados no fuso novo);
  * - o usuário concede a permissão de alarme exato.
  */
 class BootReceiver : BroadcastReceiver() {
@@ -37,6 +39,8 @@ class BootReceiver : BroadcastReceiver() {
         when (acao) {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED ->
                 AlarmScheduler.reagendarTodos(context)
         }

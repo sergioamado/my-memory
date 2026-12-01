@@ -16,3 +16,8 @@ android {
     abortOnError false
   }
 }
+
+dependencies {
+  // Testes unitários do cálculo de recorrência (Recorrencia.kt)
+  testImplementation 'junit:junit:4.13.2'
+}
