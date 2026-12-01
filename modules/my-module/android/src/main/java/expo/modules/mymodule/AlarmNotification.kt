@@ -29,7 +29,10 @@ import android.util.Log
  *   nela, o que abre a AlarmActivity.
  *
  * A AlarmActivity cancela a notificação ao abrir e passa a tocar
- * o som ela mesma.
+ * o som ela mesma. Ao silenciar, a notificação vira "pendente"
+ * (fixa e silenciosa) até o usuário confirmar a tarefa no app.
+ *
+ * Uma notificação por tarefa (ID = idAlarme).
  */
 object AlarmNotification {
 
@@ -40,6 +43,7 @@ object AlarmNotification {
      * depois de criado. Se mudar o som, troque o ID do canal.
      */
     private const val CANAL_ID = "mymemory_alarmes_v1"
+    private const val CANAL_PENDENTES_ID = "mymemory_pendentes_v1"
 
 
     fun podeNotificar(context: Context): Boolean {
@@ -67,25 +71,25 @@ object AlarmNotification {
     }
 
 
+    /*
+     * ============================================================
+     * ALARME TOCANDO
+     * ============================================================
+     */
     fun mostrar(
         context: Context,
-        dados: AlarmScheduler.DadosAlarme
+        oc: Ocorrencia
     ) {
 
-        criarCanal(context)
+        criarCanais(context)
 
         val intentTela =
-            AlarmActivity.criarIntent(
-                context,
-                dados.idAlarme,
-                dados.titulo,
-                dados.tipo
-            )
+            AlarmActivity.criarIntent(context, oc)
 
         val pendingTela =
             PendingIntent.getActivity(
                 context,
-                dados.idAlarme.hashCode(),
+                oc.idAlarme.hashCode(),
                 intentTela,
                 PendingIntent.FLAG_UPDATE_CURRENT or
                     PendingIntent.FLAG_IMMUTABLE
@@ -107,7 +111,7 @@ object AlarmNotification {
         val notificacao =
             builder
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setContentTitle(dados.titulo)
+                .setContentTitle(oc.titulo)
                 .setContentText("Toque para abrir o alarme")
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -129,7 +133,7 @@ object AlarmNotification {
             Log.w(
                 TAG,
                 "SEM PERMISSÃO DE NOTIFICAÇÃO: tentando abrir a tela " +
-                    "diretamente. id=${dados.idAlarme}"
+                    "diretamente. ocorrencia=${oc.id}"
             )
 
             try {
@@ -145,16 +149,104 @@ object AlarmNotification {
             Log.w(
                 TAG,
                 "SEM PERMISSÃO DE TELA CHEIA: o alarme aparecerá apenas " +
-                    "como notificação. id=${dados.idAlarme}"
+                    "como notificação. ocorrencia=${oc.id}"
             )
         }
 
-        try {
-            gerenciador(context).notify(
-                idNotificacao(dados.idAlarme),
-                notificacao
+        notificar(context, oc.idAlarme, notificacao)
+
+        Log.d(TAG, "NOTIFICAÇÃO DO ALARME EXIBIDA: ocorrencia=${oc.id}")
+    }
+
+
+    /*
+     * ============================================================
+     * TAREFA PENDENTE (silenciosa, fixa)
+     * ============================================================
+     *
+     * Substitui a notificação do alarme (mesmo ID). Tocar nela abre
+     * o app direto na confirmação.
+     */
+    fun mostrarPendente(
+        context: Context,
+        oc: Ocorrencia
+    ) {
+
+        criarCanais(context)
+
+        val intentApp =
+            intentConfirmar(context, oc.id) ?: return
+
+        val pendingApp =
+            PendingIntent.getActivity(
+                context,
+                "confirmar:${oc.idAlarme}".hashCode(),
+                intentApp,
+                PendingIntent.FLAG_UPDATE_CURRENT or
+                    PendingIntent.FLAG_IMMUTABLE
             )
-            Log.d(TAG, "NOTIFICAÇÃO DO ALARME EXIBIDA: id=${dados.idAlarme}")
+
+        val builder =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(context, CANAL_PENDENTES_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(context)
+                    .setPriority(Notification.PRIORITY_LOW)
+            }
+
+        val notificacao =
+            builder
+                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setContentTitle("Pendente: ${oc.titulo}")
+                .setContentText("Toque para confirmar que você fez a tarefa")
+                .setCategory(Notification.CATEGORY_REMINDER)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setOngoing(true)
+                .setAutoCancel(false)
+                .setContentIntent(pendingApp)
+                .build()
+
+        notificar(context, oc.idAlarme, notificacao)
+    }
+
+
+    /*
+     * Abre o app (MainActivity) com o link
+     * mymemory://confirmar?ocorrencia=<id>
+     *
+     * O React Native entrega o link ao JS via Linking
+     * (getInitialURL ou evento "url").
+     */
+    fun intentConfirmar(
+        context: Context,
+        idOcorrencia: String
+    ): Intent? =
+        context.packageManager
+            .getLaunchIntentForPackage(context.packageName)
+            ?.apply {
+                action = Intent.ACTION_VIEW
+                data = Uri.parse(
+                    "mymemory://confirmar?ocorrencia=${Uri.encode(idOcorrencia)}"
+                )
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+            }
+
+
+    private fun notificar(
+        context: Context,
+        idAlarme: String,
+        notificacao: Notification
+    ) {
+        if (!podeNotificar(context)) {
+            return
+        }
+
+        try {
+            gerenciador(context).notify(idNotificacao(idAlarme), notificacao)
         } catch (e: SecurityException) {
             Log.e(TAG, "ERRO AO EXIBIR NOTIFICAÇÃO", e)
         }
@@ -169,13 +261,26 @@ object AlarmNotification {
     }
 
 
-    private fun criarCanal(context: Context) {
+    private fun criarCanais(context: Context) {
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             return
         }
 
         val gerenciador = gerenciador(context)
+
+        if (gerenciador.getNotificationChannel(CANAL_PENDENTES_ID) == null) {
+            gerenciador.createNotificationChannel(
+                NotificationChannel(
+                    CANAL_PENDENTES_ID,
+                    "Tarefas pendentes",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "Tarefas que tocaram e ainda não foram confirmadas"
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                }
+            )
+        }
 
         if (gerenciador.getNotificationChannel(CANAL_ID) != null) {
             return

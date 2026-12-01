@@ -26,19 +26,19 @@ class AlarmActivity : Activity() {
     companion object {
 
         private const val EXTRA_ID = "idAlarme"
+        private const val EXTRA_ID_OCORRENCIA = "idOcorrencia"
         private const val EXTRA_TITULO = "titulo"
         private const val EXTRA_TIPO = "tipo"
 
         fun criarIntent(
             context: Context,
-            idAlarme: String,
-            titulo: String,
-            tipo: String
+            oc: Ocorrencia
         ): Intent =
             Intent(context, AlarmActivity::class.java).apply {
-                putExtra(EXTRA_ID, idAlarme)
-                putExtra(EXTRA_TITULO, titulo)
-                putExtra(EXTRA_TIPO, tipo)
+                putExtra(EXTRA_ID, oc.idAlarme)
+                putExtra(EXTRA_ID_OCORRENCIA, oc.id)
+                putExtra(EXTRA_TITULO, oc.titulo)
+                putExtra(EXTRA_TIPO, oc.tipo)
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -51,6 +51,7 @@ class AlarmActivity : Activity() {
     private var vibrator: Vibrator? = null
 
     private var idAlarme = "desconhecido"
+    private var idOcorrencia: String? = null
     private var titulo = "Alarme"
     private var tipo = "sem_tipo"
 
@@ -58,6 +59,9 @@ class AlarmActivity : Activity() {
     private lateinit var textoTipo: TextView
     private lateinit var textoHorario: TextView
     private lateinit var textoId: TextView
+
+    /* O usuário já escolheu Silenciar ou Concluí. */
+    private var acaoTomada = false
 
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -88,6 +92,8 @@ class AlarmActivity : Activity() {
     private fun exibirAlarme(intent: Intent) {
 
         idAlarme = intent.getStringExtra(EXTRA_ID) ?: "desconhecido"
+        idOcorrencia = intent.getStringExtra(EXTRA_ID_OCORRENCIA)
+        acaoTomada = false
         titulo = intent.getStringExtra(EXTRA_TITULO) ?: "Alarme"
         tipo = intent.getStringExtra(EXTRA_TIPO) ?: "sem_tipo"
 
@@ -173,18 +179,18 @@ class AlarmActivity : Activity() {
         textoHorario = texto(24f, topo = 20, base = 20)
         textoId = texto(14f)
 
-        val parar =
+        val concluir =
             Button(this).apply {
-                text = "PARAR"
-                textSize = 20f
-                setOnClickListener { pararAlarme() }
+                text = "CONCLUÍ"
+                textSize = 22f
+                setOnClickListener { concluir() }
             }
 
-        val adiar =
+        val silenciar =
             Button(this).apply {
-                text = "ADIAR 10 MIN"
-                textSize = 20f
-                setOnClickListener { adiarAlarme() }
+                text = "SILENCIAR (volta em 5 min)"
+                textSize = 18f
+                setOnClickListener { silenciar() }
             }
 
         layout.addView(cabecalho)
@@ -194,7 +200,7 @@ class AlarmActivity : Activity() {
         layout.addView(textoId)
 
         layout.addView(
-            parar,
+            concluir,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -202,7 +208,7 @@ class AlarmActivity : Activity() {
         )
 
         layout.addView(
-            adiar,
+            silenciar,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -315,29 +321,51 @@ class AlarmActivity : Activity() {
         finish()
     }
 
-    private fun adiarAlarme() {
+    /*
+     * Para de tocar agora. A tarefa continua pendente: volta a
+     * tocar em 5 minutos e fica uma notificação fixa.
+     */
+    private fun silenciar() {
+        acaoTomada = true
+        idOcorrencia?.let { Ocorrencias.silenciar(this, it) }
+        pararAlarme()
+    }
 
-        val sucesso =
-            AlarmScheduler.adiar(
-                context = this,
-                idAlarme = idAlarme,
-                titulo = titulo,
-                tipo = tipo,
-                minutos = 10
-            )
+    /*
+     * Abre o app na tela de confirmação. Até o usuário confirmar
+     * lá, a tarefa continua pendente (se ele desistir, o alarme
+     * volta em 5 minutos).
+     */
+    private fun concluir() {
+        acaoTomada = true
 
-        if (sucesso) {
-            pararAlarme()
-        } else {
-            Toast.makeText(
-                this,
-                "Não foi possível adiar o alarme",
-                Toast.LENGTH_LONG
-            ).show()
+        val id = idOcorrencia
+
+        if (id != null) {
+            Ocorrencias.silenciar(this, id)
+
+            AlarmNotification.intentConfirmar(this, id)?.let {
+                try {
+                    startActivity(it)
+                } catch (e: Exception) {
+                    android.util.Log.e("MyMemory", "ERRO AO ABRIR CONFIRMAÇÃO", e)
+                    Toast.makeText(this, "Abra o MyMemory para confirmar", Toast.LENGTH_LONG).show()
+                }
+            }
         }
+
+        pararAlarme()
     }
 
     override fun onDestroy() {
+        /*
+         * Fechou a tela sem escolher (ex.: botão voltar): conta
+         * como silenciar.
+         */
+        if (!acaoTomada && isFinishing) {
+            idOcorrencia?.let { Ocorrencias.silenciar(this, it) }
+        }
+
         pararSom()
         pararVibracao()
         liberarWakeLock()

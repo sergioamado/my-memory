@@ -11,11 +11,16 @@ import java.time.Instant
  * DISPARO DO ALARME
  * ============================================================
  *
- * 1. Lê os dados do alarme no armazenamento nativo.
- *    Sem dados = alarme cancelado -> ignora.
- * 2. Exibe a notificação de alarme (abre a AlarmActivity).
- * 3. Agenda a próxima ocorrência conforme a regra de
- *    recorrência, ou encerra o alarme se não houver mais.
+ * Dois tipos de disparo:
+ *
+ * 1. PRINCIPAL (ocorrência da tarefa):
+ *    - sem dados salvos = alarme cancelado -> ignora;
+ *    - registra a ocorrência (a pendente anterior vira perdida);
+ *    - toca o alarme e agenda a insistência (+5 min);
+ *    - agenda a próxima ocorrência conforme a recorrência.
+ *
+ * 2. INSISTÊNCIA (ocorrência ainda não confirmada):
+ *    - toca de novo e agenda a próxima insistência.
  */
 class AlarmReceiver : BroadcastReceiver() {
 
@@ -28,10 +33,24 @@ class AlarmReceiver : BroadcastReceiver() {
         intent: Intent
     ) {
 
+        Log.d(TAG, "================================================")
+
+        if (intent.action == Ocorrencias.ACAO_INSISTENCIA) {
+            tratarInsistencia(context, intent)
+        } else {
+            tratarDisparo(context, intent)
+        }
+    }
+
+
+    private fun tratarDisparo(
+        context: Context,
+        intent: Intent
+    ) {
+
         val idAlarme =
             intent.getStringExtra(AlarmScheduler.EXTRA_ID_ALARME)
 
-        Log.d(TAG, "================================================")
         Log.d(TAG, "ALARME DISPARADO: id=$idAlarme")
 
         if (idAlarme == null) {
@@ -47,7 +66,16 @@ class AlarmReceiver : BroadcastReceiver() {
             return
         }
 
-        AlarmNotification.mostrar(context, dados)
+        val ocorrencia =
+            Ocorrencias.registrarDisparo(context, dados)
+
+        AlarmNotification.mostrar(context, ocorrencia)
+
+        /*
+         * Se o usuário ignorar o alarme por completo, ele volta
+         * a tocar em 5 minutos.
+         */
+        Ocorrencias.agendarInsistencia(context, ocorrencia)
 
         val proxima =
             AlarmScheduler.avancar(context, dados)
@@ -57,5 +85,30 @@ class AlarmReceiver : BroadcastReceiver() {
             "PRÓXIMA OCORRÊNCIA: id=$idAlarme " +
                 (proxima?.let { "em ${Instant.ofEpochMilli(it)}" } ?: "nenhuma")
         )
+    }
+
+
+    private fun tratarInsistencia(
+        context: Context,
+        intent: Intent
+    ) {
+
+        val idOcorrencia =
+            intent.getStringExtra(Ocorrencias.EXTRA_ID_OCORRENCIA)
+
+        Log.d(TAG, "INSISTÊNCIA DISPARADA: ocorrencia=$idOcorrencia")
+
+        val ocorrencia =
+            idOcorrencia?.let {
+                Ocorrencias.registrarInsistencia(context, it)
+            }
+
+        if (ocorrencia == null) {
+            Log.d(TAG, "INSISTÊNCIA IGNORADA: ocorrência não está pendente.")
+            return
+        }
+
+        AlarmNotification.mostrar(context, ocorrencia)
+        Ocorrencias.agendarInsistencia(context, ocorrencia)
     }
 }

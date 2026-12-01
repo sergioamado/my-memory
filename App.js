@@ -1,10 +1,13 @@
 import React, {
+  useCallback,
   useEffect,
   useState,
 } from 'react';
 
 import {
   Alert,
+  AppState,
+  Linking,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,16 +21,27 @@ import {
   criarTarefaComAlarme,
   editarTarefa,
   excluirTarefa,
-  obterProximaOcorrencia,
   pularProximaOcorrencia,
 } from './src/services/taskService';
 
 import { verificarPermissoesAlarme } from './src/services/permissionService';
 
+import {
+  confirmarOcorrencia,
+  listarHistorico,
+  listarPendentes,
+  obterOcorrencia,
+  sincronizar,
+} from './src/services/occurrenceService';
+
+import { carregarTarefas } from './src/storage/taskStorage';
+
+import ConfirmacaoTela from './src/screens/ConfirmacaoTela';
+
 
 /*
  * ============================================================
- * TELA DE TESTE DA RECORRÊNCIA (FASE 2a)
+ * TELA DE TESTE (FASES 2a e 2b)
  * ============================================================
  *
  * Cada botão cria UMA tarefa de teste (a anterior é excluída).
@@ -57,6 +71,18 @@ function emSegundos(segundos) {
 function formatar(iso) {
   return iso ? new Date(iso).toLocaleString() : '—';
 }
+
+/* mymemory://confirmar?ocorrencia=<id>  ->  id */
+function idDoLink(url) {
+  const m = /^mymemory:\/\/confirmar\?ocorrencia=([^&]+)/.exec(url ?? '');
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+const NOMES_ESTADO = {
+  pendente: '⏳ pendente',
+  concluida: '✅ concluída',
+  perdida: '❌ perdida',
+};
 
 
 const CENARIOS = [
@@ -147,13 +173,87 @@ const CENARIOS = [
 export default function App() {
 
   const [tarefa, setTarefa] = useState(null);
+  const [pendentes, setPendentes] = useState([]);
+  const [historico, setHistorico] = useState([]);
+  const [confirmando, setConfirmando] = useState(null);
+
+
+  /*
+   * Traz do nativo o que aconteceu com o app fechado e
+   * recarrega as listas.
+   */
+  const recarregar = useCallback(async () => {
+    try {
+      await sincronizar();
+
+      setPendentes(await listarPendentes());
+      setHistorico(await listarHistorico({ limite: 20 }));
+
+      const tarefas = await carregarTarefas();
+      setTarefa(atual =>
+        atual ? (tarefas.find(t => t.id === atual.id) ?? atual) : atual
+      );
+    } catch (erro) {
+      console.error('ERRO AO SINCRONIZAR:', erro);
+    }
+  }, []);
+
+
+  /* Abre a confirmação a partir do link vindo do alarme. */
+  const abrirLink = useCallback(async (url) => {
+    const id = idDoLink(url);
+    if (!id) return;
+
+    await recarregar();
+
+    const oc = await obterOcorrencia(id);
+
+    if (oc) {
+      setConfirmando(oc);
+    } else {
+      Alert.alert('Aviso', 'Ocorrência não encontrada.');
+    }
+  }, [recarregar]);
 
 
   useEffect(() => {
     verificarPermissoesAlarme().catch(erro =>
       console.error('ERRO AO VERIFICAR PERMISSÕES:', erro)
     );
-  }, []);
+
+    recarregar();
+
+    /* App aberto pelo alarme (estava fechado). */
+    Linking.getInitialURL().then(abrirLink);
+
+    /* App já aberto, trazido para frente pelo alarme. */
+    const assinaturaLink =
+      Linking.addEventListener('url', ({ url }) => abrirLink(url));
+
+    /* Voltou para o app: sincroniza. */
+    const assinaturaEstado =
+      AppState.addEventListener('change', estado => {
+        if (estado === 'active') recarregar();
+      });
+
+    return () => {
+      assinaturaLink.remove();
+      assinaturaEstado.remove();
+    };
+  }, [recarregar, abrirLink]);
+
+
+  const confirmar = async (oc) => {
+    try {
+      await confirmarOcorrencia(oc.id);
+      setConfirmando(null);
+      Alert.alert('Muito bem!', `"${oc.titulo}" foi concluída.`);
+    } catch (erro) {
+      Alert.alert('Não foi possível confirmar', String(erro.message ?? erro));
+    } finally {
+      recarregar();
+    }
+  };
 
 
   const executar = async (acao) => {
@@ -191,17 +291,7 @@ export default function App() {
   });
 
 
-  const atualizar = () => executar(async () => {
-    if (!tarefa) return;
-
-    const proxima = obterProximaOcorrencia(tarefa.id);
-
-    setTarefa({
-      ...tarefa,
-      ativo: proxima != null,
-      proximaOcorrencia: proxima,
-    });
-  });
+  const atualizar = () => executar(recarregar);
 
 
   const pular = () => executar(async () => {
@@ -232,14 +322,42 @@ export default function App() {
 
     await excluirTarefa(tarefa.id);
     setTarefa(null);
+    await recarregar();
   });
+
+
+  if (confirmando) {
+    return (
+      <ConfirmacaoTela
+        ocorrencia={confirmando}
+        onConfirmar={confirmar}
+        onFechar={() => setConfirmando(null)}
+      />
+    );
+  }
 
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
 
       <Text style={styles.titulo}>MyMemory</Text>
-      <Text style={styles.subtitulo}>Teste de recorrência</Text>
+      <Text style={styles.subtitulo}>Teste de recorrência e confirmação</Text>
+
+      {pendentes.length > 0 && (
+        <View style={[styles.info, styles.pendentes]}>
+          <Text style={styles.infoTitulo}>Para confirmar</Text>
+
+          {pendentes.map(oc => (
+            <View key={oc.id} style={styles.itemPendente}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.infoTexto}>{oc.titulo}</Text>
+                <Text style={styles.infoMenor}>{formatar(oc.previsto)}</Text>
+              </View>
+              <Acao cor="#27ae60" texto="Concluí" onPress={() => setConfirmando(oc)} />
+            </View>
+          ))}
+        </View>
+      )}
 
       {CENARIOS.map(cenario => (
         <TouchableOpacity
@@ -279,6 +397,25 @@ export default function App() {
             <Acao cor="#e74c3c" texto="Excluir" onPress={excluir} />
           </View>
 
+        </View>
+      )}
+
+      {historico.length > 0 && (
+        <View style={styles.info}>
+          <Text style={styles.infoTitulo}>Histórico</Text>
+
+          {historico.map(oc => (
+            <View key={oc.id} style={styles.itemHistorico}>
+              <Text style={styles.infoTexto}>
+                {NOMES_ESTADO[oc.estado] ?? oc.estado} — {oc.titulo}
+              </Text>
+              <Text style={styles.infoMenor}>
+                Prevista: {formatar(oc.previsto)}
+                {oc.insistencias > 0 ? ` · insistiu ${oc.insistencias}x` : ''}
+                {oc.concluidaEm ? `\nConcluída: ${formatar(oc.concluidaEm)}` : ''}
+              </Text>
+            </View>
+          ))}
         </View>
       )}
 
@@ -353,6 +490,30 @@ const styles = StyleSheet.create({
   infoTexto: {
     fontSize: 16,
     marginBottom: 6,
+  },
+
+  infoMenor: {
+    fontSize: 13,
+    color: '#555',
+  },
+
+  pendentes: {
+    backgroundColor: '#fdebd0',
+    marginTop: 0,
+    marginBottom: 16,
+  },
+
+  itemPendente: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 8,
+  },
+
+  itemHistorico: {
+    borderTopWidth: 1,
+    borderTopColor: '#ddd',
+    paddingVertical: 8,
   },
 
   infoCodigo: {

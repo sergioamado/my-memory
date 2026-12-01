@@ -7,6 +7,8 @@ import {
   removerTarefa,
 } from '../storage/taskStorage';
 
+import { removerPendentesDaTarefa } from '../storage/historyStorage';
+
 
 /*
  * AGENDA UMA TAREFA NO ANDROID
@@ -109,6 +111,13 @@ export async function excluirTarefa(idAlarme) {
   if (!cancelado) {
     throw new Error('Não foi possível cancelar o alarme.');
   }
+
+  /*
+   * O que estava pendente de confirmação deixa de existir;
+   * o histórico de concluídas/perdidas é mantido.
+   */
+  await MyModule.descartarOcorrenciasPendentes(idAlarme);
+  await removerPendentesDaTarefa(idAlarme);
 
   await removerTarefa(idAlarme);
 

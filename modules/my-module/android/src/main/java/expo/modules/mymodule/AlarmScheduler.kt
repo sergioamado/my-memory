@@ -470,7 +470,11 @@ object AlarmScheduler {
              */
             removerDados(context, idAlarme)
 
-            AlarmNotification.cancelar(context, idAlarme)
+            /*
+             * Uma ocorrência pendente NÃO é afetada aqui (editar uma
+             * tarefa não apaga o que falta confirmar). Ao excluir a
+             * tarefa, o JS chama Ocorrencias.descartarPendentes.
+             */
 
             Log.d(TAG, "ALARME CANCELADO COM SUCESSO: id=$idAlarme")
 

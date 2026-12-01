@@ -7,6 +7,23 @@ import {
   MyModuleEvents,
 } from './MyModule.types';
 
+export type EstadoOcorrencia = 'pendente' | 'concluida' | 'perdida';
+
+export type OcorrenciaNativa = {
+  id: string;
+  idTarefa: string;
+  titulo: string;
+  tipo: string;
+  /** ISO 8601 */
+  previsto: string;
+  /** ISO 8601 */
+  disparadoEm: string;
+  estado: EstadoOcorrencia;
+  insistencias: number;
+  /** ISO 8601 */
+  concluidaEm: string | null;
+};
+
 declare class MyModule
   extends NativeModule<MyModuleEvents> {
 
@@ -46,6 +63,24 @@ declare class MyModule
     tipo: string,
     minutos: number
   ): Promise<boolean>;
+
+  /**
+   * Ocorrências guardadas no nativo ainda não sincronizadas com o
+   * histórico do JS (inclui todas as pendentes).
+   */
+  obterOcorrencias(): OcorrenciaNativa[];
+
+  /** O JS já gravou estas no histórico. Pendentes são mantidas. */
+  removerOcorrencias(ids: string[]): boolean;
+
+  /**
+   * O usuário confirmou que fez a tarefa: encerra a insistência.
+   * false = a ocorrência não está mais pendente.
+   */
+  confirmarOcorrencia(idOcorrencia: string): Promise<boolean>;
+
+  /** Tarefa excluída: descarta a pendente, a insistência e a notificação. */
+  descartarOcorrenciasPendentes(idAlarme: string): Promise<boolean>;
 
   /** Android 12+: o app pode agendar alarmes exatos? */
   podeAgendarAlarmeExato(): boolean;

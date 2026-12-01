@@ -165,6 +165,66 @@ class MyModule : Module() {
 
 
         /*
+         * OCORRÊNCIAS (confirmação da tarefa)
+         */
+
+        /*
+         * Ocorrências guardadas no nativo, ainda não sincronizadas
+         * com o histórico do JS (inclui todas as pendentes).
+         */
+        Function("obterOcorrencias") {
+            val context =
+                appContext.reactContext
+                    ?: return@Function emptyList<Map<String, Any?>>()
+
+            return@Function Ocorrencias.listar(context).map { it.paraMapa() }
+        }
+
+        /*
+         * O JS já gravou estas no histórico. Pendentes são mantidas.
+         */
+        Function("removerOcorrencias") {
+            ids: List<String> ->
+
+            val context =
+                appContext.reactContext
+                    ?: return@Function false
+
+            Ocorrencias.remover(context, ids)
+            return@Function true
+        }
+
+        /*
+         * O usuário confirmou que fez a tarefa. Encerra a insistência.
+         * false = a ocorrência não está mais pendente.
+         */
+        AsyncFunction("confirmarOcorrencia") {
+            idOcorrencia: String ->
+
+            val context =
+                appContext.reactContext
+                    ?: return@AsyncFunction false
+
+            return@AsyncFunction Ocorrencias.confirmar(context, idOcorrencia)
+        }
+
+        /*
+         * Tarefa excluída: descarta a ocorrência pendente, a
+         * insistência e a notificação.
+         */
+        AsyncFunction("descartarOcorrenciasPendentes") {
+            idAlarme: String ->
+
+            val context =
+                appContext.reactContext
+                    ?: return@AsyncFunction false
+
+            Ocorrencias.descartarPendentes(context, idAlarme)
+            return@AsyncFunction true
+        }
+
+
+        /*
          *
          * PERMISSÕES
          *
