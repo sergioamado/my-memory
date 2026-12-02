@@ -16,10 +16,13 @@ import {
   View,
 } from 'react-native';
 
-import { criarTarefa } from './src/models/Task';
+import { ALARME_PADRAO, criarTarefa } from './src/models/Task';
 
 import {
+  alterarConfigAlarme,
+  ativarTarefa,
   criarTarefaComAlarme,
+  desativarTarefa,
   editarTarefa,
   excluirTarefa,
   pularProximaOcorrencia,
@@ -39,11 +42,12 @@ import {
 import { carregarTarefas } from './src/storage/taskStorage';
 
 import ConfirmacaoTela from './src/screens/ConfirmacaoTela';
+import ConfigAlarmeEditor from './src/components/ConfigAlarmeEditor';
 
 
 /*
  * ============================================================
- * TELA DE TESTE (FASES 2a, 2b e 2c)
+ * TELA DE TESTE (FASES 2a, 2b, 2c e 2d)
  * ============================================================
  *
  * Cada botão cria UMA tarefa de teste (a anterior é excluída).
@@ -180,6 +184,8 @@ export default function App() {
   /* { ocorrencia, exigeFoto } */
   const [confirmando, setConfirmando] = useState(null);
   const [comFoto, setComFoto] = useState(false);
+  /* Som / volume crescente / vibração das novas tarefas. */
+  const [alarme, setAlarme] = useState(ALARME_PADRAO);
 
 
   const abrirConfirmacao = useCallback(async (oc) => {
@@ -290,6 +296,7 @@ export default function App() {
         titulo: comFoto ? `${cenario.nome} 📷` : cenario.nome,
         tipo: 'teste_recorrencia',
         confirmacao: comFoto ? 'foto' : 'simples',
+        alarme,
         ...cenario.montar(),
       });
 
@@ -327,6 +334,27 @@ export default function App() {
       });
 
     setTarefa(await editarTarefa(atualizada, tarefa));
+  });
+
+
+  /* Aplica a configuração de alarme escolhida à tarefa atual. */
+  const aplicarAlarme = () => executar(async () => {
+    if (!tarefa) return;
+
+    setTarefa(await alterarConfigAlarme(tarefa, alarme));
+    Alert.alert('Alarme', 'Configuração aplicada à tarefa.');
+  });
+
+
+  const alternarHabilitada = () => executar(async () => {
+    if (!tarefa) return;
+
+    setTarefa(
+      tarefa.habilitada === false
+        ? await ativarTarefa(tarefa)
+        : await desativarTarefa(tarefa)
+    );
+    await recarregar();
   });
 
 
@@ -386,6 +414,11 @@ export default function App() {
         />
       </View>
 
+      <View style={[styles.info, styles.configAlarme]}>
+        <Text style={styles.infoTitulo}>Alarme das novas tarefas</Text>
+        <ConfigAlarmeEditor valor={alarme} onChange={setAlarme} />
+      </View>
+
       {CENARIOS.map(cenario => (
         <TouchableOpacity
           key={cenario.nome}
@@ -403,7 +436,14 @@ export default function App() {
           <Text style={styles.infoTitulo}>{tarefa.titulo}</Text>
 
           <Text style={styles.infoTexto}>
-            Ativo: {tarefa.ativo ? 'sim' : 'não'}
+            Alarme: {tarefa.habilitada === false ? 'DESLIGADO' : 'ligado'}
+            {' · '}Ativo: {tarefa.ativo ? 'sim' : 'não'}
+          </Text>
+
+          <Text style={styles.infoTexto}>
+            Som: {tarefa.alarme?.somTitulo ?? 'padrão'}
+            {tarefa.alarme?.volumeCrescente ? ' · crescente' : ''}
+            {tarefa.alarme?.vibrar === false ? ' · sem vibração' : ' · vibra'}
           </Text>
 
           <Text style={styles.infoTexto}>
@@ -426,6 +466,15 @@ export default function App() {
           <View style={styles.linha}>
             <Acao cor="#f39c12" texto="Editar (+20 s)" onPress={editar} />
             <Acao cor="#e74c3c" texto="Excluir" onPress={excluir} />
+          </View>
+
+          <View style={styles.linha}>
+            <Acao cor="#16a085" texto="Aplicar alarme escolhido" onPress={aplicarAlarme} />
+            <Acao
+              cor={tarefa.habilitada === false ? '#27ae60' : '#34495e'}
+              texto={tarefa.habilitada === false ? 'Ligar' : 'Desligar'}
+              onPress={alternarHabilitada}
+            />
           </View>
 
         </View>
@@ -560,6 +609,11 @@ const styles = StyleSheet.create({
     height: 56,
     borderRadius: 6,
     backgroundColor: '#ddd',
+  },
+
+  configAlarme: {
+    marginTop: 0,
+    marginBottom: 12,
   },
 
   escolhaConfirmacao: {

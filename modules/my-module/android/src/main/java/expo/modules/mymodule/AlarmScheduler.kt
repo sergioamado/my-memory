@@ -59,7 +59,9 @@ object AlarmScheduler {
         /* Quantas ocorrências já tocaram (término por vezes). */
         val disparos: Int = 0,
         /* O disparo agendado é um adiamento ("soneca"). */
-        val adiado: Boolean = false
+        val adiado: Boolean = false,
+        /* Som, volume crescente e vibração. */
+        val config: ConfigAlarme = ConfigAlarme.PADRAO
     ) {
 
         fun paraJson(): String =
@@ -72,6 +74,7 @@ object AlarmScheduler {
                 put("inicio", inicio)
                 put("disparos", disparos)
                 put("adiado", adiado)
+                put("alarme", config.paraJson())
             }.toString()
 
         companion object {
@@ -88,7 +91,8 @@ object AlarmScheduler {
                         recorrenciaJson = o.optString("recorrenciaJson", RECORRENCIA_UNICA),
                         inicio = o.optLong("inicio", o.getLong("timestamp")),
                         disparos = o.optInt("disparos", 0),
-                        adiado = o.optBoolean("adiado", false)
+                        adiado = o.optBoolean("adiado", false),
+                        config = ConfigAlarme.deJson(o.optString("alarme", ""))
                     )
                 } catch (e: Exception) {
                     Log.e(TAG, "DADOS DO ALARME CORROMPIDOS: $json", e)
@@ -254,7 +258,8 @@ object AlarmScheduler {
         idAlarme: String,
         titulo: String,
         tipo: String,
-        recorrenciaJson: String
+        recorrenciaJson: String,
+        config: ConfigAlarme
     ): Long? {
 
         val regra = lerRegra(recorrenciaJson) ?: return null
@@ -279,10 +284,33 @@ object AlarmScheduler {
                 titulo = titulo,
                 tipo = tipo,
                 recorrenciaJson = recorrenciaJson,
-                inicio = inicio
+                inicio = inicio,
+                config = config
             )
 
         return if (agendar(context, dados)) primeira else null
+    }
+
+
+    /*
+     * ============================================================
+     * TROCAR SOM / VOLUME / VIBRAÇÃO
+     * ============================================================
+     *
+     * Não mexe no agendamento (a contagem de "vezes" continua).
+     * Retorna false se o alarme não está ativo.
+     */
+    fun atualizarConfig(
+        context: Context,
+        idAlarme: String,
+        config: ConfigAlarme
+    ): Boolean {
+
+        val dados = obterDados(context, idAlarme) ?: return false
+
+        salvarDados(context, dados.copy(config = config))
+
+        return true
     }
 
 

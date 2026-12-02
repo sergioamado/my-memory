@@ -24,6 +24,20 @@ export type OcorrenciaNativa = {
   concluidaEm: string | null;
 };
 
+/** Som, volume crescente e vibração do alarme de uma tarefa. */
+export type ConfigAlarme = {
+  /** null = som padrão do app */
+  som: string | null;
+  somTitulo: string | null;
+  volumeCrescente: boolean;
+  vibrar: boolean;
+};
+
+export type SomAlarme = {
+  titulo: string;
+  uri: string;
+};
+
 declare class MyModule
   extends NativeModule<MyModuleEvents> {
 
@@ -37,8 +51,30 @@ declare class MyModule
     idAlarme: string,
     titulo: string,
     tipo: string,
-    recorrenciaJson: string
+    recorrenciaJson: string,
+    /** JSON de ConfigAlarme (null = padrão) */
+    alarmeJson: string | null
   ): Promise<string | null>;
+
+  /**
+   * Troca som / volume crescente / vibração sem reagendar (vale
+   * também para a pendente). false = alarme não está ativo.
+   */
+  atualizarConfigAlarme(
+    idAlarme: string,
+    alarmeJson: string
+  ): Promise<boolean>;
+
+  /** Sons de alarme instalados no celular. */
+  listarSonsAlarme(): Promise<SomAlarme[]>;
+
+  /** Toca o som (null = padrão do app) para o usuário ouvir. */
+  tocarPreviaSom(
+    som: string | null,
+    volumeCrescente: boolean
+  ): Promise<boolean>;
+
+  pararPreviaSom(): void;
 
   /**
    * Pula só a próxima ocorrência. Retorna o novo horário (ISO 8601)

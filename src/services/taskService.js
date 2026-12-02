@@ -9,6 +9,8 @@ import {
 
 import { removerPendentesDaTarefa } from '../storage/historyStorage';
 
+import { validarAlarme } from '../models/Task';
+
 
 /*
  * AGENDA UMA TAREFA NO ANDROID
@@ -24,7 +26,8 @@ async function agendarTarefaNoAndroid(tarefa) {
     tarefa.id,
     tarefa.titulo,
     tarefa.tipo ?? 'sem_tipo',
-    JSON.stringify(tarefa.recorrencia)
+    JSON.stringify(tarefa.recorrencia),
+    JSON.stringify(validarAlarme(tarefa.alarme))
   );
 }
 
@@ -48,6 +51,7 @@ export async function criarTarefaComAlarme(tarefa) {
 
   const tarefaAgendada = {
     ...tarefa,
+    habilitada: true,
     ativo: true,
     proximaOcorrencia: proxima,
   };
@@ -176,6 +180,7 @@ export async function editarTarefa(
   const resultado =
     await atualizarTarefa({
       ...tarefaAtualizada,
+      habilitada: true,
       ativo: true,
       proximaOcorrencia: proxima,
     });
@@ -183,4 +188,82 @@ export async function editarTarefa(
   console.log('TAREFA ATUALIZADA. PRÓXIMA OCORRÊNCIA:', proxima);
 
   return resultado;
+}
+
+
+/*
+ * TROCAR SOM / VOLUME CRESCENTE / VIBRAÇÃO
+ *
+ * Não reagenda: a recorrência e a contagem de "vezes" seguem
+ * iguais. Vale também para a ocorrência pendente (insistência).
+ */
+export async function alterarConfigAlarme(tarefa, alarme) {
+
+  const config = validarAlarme(alarme);
+
+  /* Desligada: só guarda, vale quando for ligada de novo. */
+  if (tarefa.habilitada !== false) {
+    await MyModule.atualizarConfigAlarme(tarefa.id, JSON.stringify(config));
+  }
+
+  return await atualizarTarefa({ ...tarefa, alarme: config });
+}
+
+
+/*
+ * DESLIGAR O ALARME (sem excluir a tarefa)
+ *
+ * Para de agendar e descarta o que estava pendente de
+ * confirmação (não faz sentido insistir numa tarefa desligada).
+ */
+export async function desativarTarefa(tarefa) {
+
+  const cancelado =
+    await MyModule.cancelarAlarme(tarefa.id);
+
+  if (!cancelado) {
+    throw new Error('Não foi possível desligar o alarme.');
+  }
+
+  await MyModule.descartarOcorrenciasPendentes(tarefa.id);
+  await removerPendentesDaTarefa(tarefa.id);
+
+  console.log('TAREFA DESATIVADA:', tarefa.id);
+
+  return await atualizarTarefa({
+    ...tarefa,
+    habilitada: false,
+    ativo: false,
+    proximaOcorrencia: null,
+  });
+}
+
+
+/*
+ * LIGAR O ALARME DE NOVO
+ *
+ * Recalcula a próxima ocorrência a partir de agora. A contagem
+ * de "vezes" recomeça. Tarefa única com horário passado não
+ * pode ser ligada (edite o horário).
+ */
+export async function ativarTarefa(tarefa) {
+
+  const proxima =
+    await agendarTarefaNoAndroid(tarefa);
+
+  if (!proxima) {
+    throw new Error(
+      'Não foi possível ligar o alarme. Se for uma tarefa única, ' +
+      'o horário já passou: edite a tarefa.'
+    );
+  }
+
+  console.log('TAREFA ATIVADA:', tarefa.id, proxima);
+
+  return await atualizarTarefa({
+    ...tarefa,
+    habilitada: true,
+    ativo: true,
+    proximaOcorrencia: proxima,
+  });
 }

@@ -31,7 +31,25 @@
  * confirmacao: como o usuário prova que fez a tarefa
  * - 'simples': basta confirmar no app;
  * - 'foto': precisa tirar uma foto.
+ *
+ * alarme: como o alarme toca
+ *   {
+ *     som: null | 'content://...',   // null = som padrão do app
+ *     somTitulo: null | 'Nome do som',
+ *     volumeCrescente: false,        // começa baixo, máximo em 30 s
+ *     vibrar: true,
+ *   }
+ *
+ * habilitada: false = alarme desligado pelo usuário (a tarefa
+ * continua salva e pode ser ligada de novo).
  */
+
+export const ALARME_PADRAO = {
+  som: null,
+  somTitulo: null,
+  volumeCrescente: false,
+  vibrar: true,
+};
 
 export const TIPOS_CONFIRMACAO = ['simples', 'foto'];
 
@@ -198,6 +216,35 @@ export function validarRecorrencia(recorrencia = { tipo: 'unica' }) {
 }
 
 
+/*
+ * Valida a configuração do alarme e devolve uma cópia completa
+ * (campos ausentes ficam com o padrão).
+ */
+export function validarAlarme(alarme = {}) {
+
+  const config = { ...ALARME_PADRAO, ...alarme };
+
+  if (config.som != null && typeof config.som !== 'string') {
+    erro('O som do alarme é inválido.');
+  }
+
+  if (typeof config.volumeCrescente !== 'boolean') {
+    erro('volumeCrescente deve ser true ou false.');
+  }
+
+  if (typeof config.vibrar !== 'boolean') {
+    erro('vibrar deve ser true ou false.');
+  }
+
+  return {
+    som: config.som,
+    somTitulo: config.som == null ? null : (config.somTitulo ?? null),
+    volumeCrescente: config.volumeCrescente,
+    vibrar: config.vibrar,
+  };
+}
+
+
 export function criarTarefa({
   id,
   titulo,
@@ -206,6 +253,8 @@ export function criarTarefa({
   inicio = new Date().toISOString(),
   recorrencia = { tipo: 'unica' },
   confirmacao = 'simples',
+  alarme = ALARME_PADRAO,
+  habilitada = true,
 }) {
 
   if (!id) {
@@ -239,6 +288,11 @@ export function criarTarefa({
 
     confirmacao,
 
+    alarme: validarAlarme(alarme),
+
+    habilitada,
+
+    // Tem próxima ocorrência agendada (atualizado pelo nativo).
     ativo: true,
 
     // Preenchido com o horário calculado pelo módulo nativo.

@@ -28,7 +28,8 @@ class MyModule : Module() {
             idAlarme: String,
             titulo: String,
             tipo: String,
-            recorrenciaJson: String ->
+            recorrenciaJson: String,
+            alarmeJson: String? ->
 
             val context =
                 appContext.reactContext
@@ -58,8 +59,56 @@ class MyModule : Module() {
                 idAlarme = idAlarme,
                 titulo = titulo,
                 tipo = tipo,
-                recorrenciaJson = recorrenciaJson
+                recorrenciaJson = recorrenciaJson,
+                config = ConfigAlarme.deJson(alarmeJson)
             )?.let { Instant.ofEpochMilli(it).toString() }
+        }
+
+
+        /*
+         * SOM, VOLUME CRESCENTE E VIBRAÇÃO
+         *
+         * Troca a configuração sem reagendar. Vale também para a
+         * ocorrência pendente. false = alarme não está ativo.
+         */
+        AsyncFunction("atualizarConfigAlarme") {
+            idAlarme: String,
+            alarmeJson: String ->
+
+            val context =
+                appContext.reactContext
+                    ?: return@AsyncFunction false
+
+            val config = ConfigAlarme.deJson(alarmeJson)
+
+            Ocorrencias.atualizarConfig(context, idAlarme, config)
+
+            return@AsyncFunction AlarmScheduler.atualizarConfig(context, idAlarme, config)
+        }
+
+        /* Sons de alarme do celular: [{ titulo, uri }]. */
+        AsyncFunction("listarSonsAlarme") {
+            val context =
+                appContext.reactContext
+                    ?: return@AsyncFunction emptyList<Map<String, String>>()
+
+            return@AsyncFunction Sons.listar(context)
+        }
+
+        /* Toca o som para o usuário ouvir antes de escolher. */
+        AsyncFunction("tocarPreviaSom") {
+            som: String?,
+            volumeCrescente: Boolean ->
+
+            val context =
+                appContext.reactContext
+                    ?: return@AsyncFunction false
+
+            return@AsyncFunction Sons.tocarPrevia(context, som, volumeCrescente)
+        }
+
+        Function("pararPreviaSom") {
+            Sons.pararPrevia()
         }
 
 

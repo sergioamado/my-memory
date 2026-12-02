@@ -45,7 +45,9 @@ data class Ocorrencia(
     val estado: String,
     /* Quantas vezes voltou a tocar por insistência. */
     val insistencias: Int = 0,
-    val concluidaEm: Long? = null
+    val concluidaEm: Long? = null,
+    /* Som / vibração da tarefa (vale também para a insistência). */
+    val config: ConfigAlarme = ConfigAlarme.PADRAO
 ) {
 
     fun paraJson(): String =
@@ -59,6 +61,7 @@ data class Ocorrencia(
             put("estado", estado)
             put("insistencias", insistencias)
             put("concluidaEm", concluidaEm ?: JSONObject.NULL)
+            put("alarme", config.paraJson())
         }.toString()
 
     /* Formato entregue ao JS (datas em ISO 8601). */
@@ -91,7 +94,8 @@ data class Ocorrencia(
                     disparadoEm = o.getLong("disparadoEm"),
                     estado = o.getString("estado"),
                     insistencias = o.optInt("insistencias", 0),
-                    concluidaEm = if (o.isNull("concluidaEm")) null else o.getLong("concluidaEm")
+                    concluidaEm = if (o.isNull("concluidaEm")) null else o.getLong("concluidaEm"),
+                    config = ConfigAlarme.deJson(o.optString("alarme", ""))
                 )
             } catch (e: Exception) {
                 null
@@ -137,7 +141,7 @@ object Ocorrencias {
 
         if (dados.adiado && pendente != null) {
             return pendente
-                .copy(insistencias = pendente.insistencias + 1)
+                .copy(insistencias = pendente.insistencias + 1, config = dados.config)
                 .also { salvar(context, it) }
         }
 
@@ -154,7 +158,8 @@ object Ocorrencias {
                 tipo = dados.tipo,
                 previsto = dados.timestamp,
                 disparadoEm = agora,
-                estado = PENDENTE
+                estado = PENDENTE,
+                config = dados.config
             )
 
         salvar(context, nova)
@@ -303,6 +308,20 @@ object Ocorrencias {
 
         cancelarInsistencia(context, idAlarme)
         AlarmNotification.cancelar(context, idAlarme)
+    }
+
+    /*
+     * Som / vibração trocados: a pendente (se houver) passa a
+     * insistir com a nova configuração.
+     */
+    fun atualizarConfig(
+        context: Context,
+        idAlarme: String,
+        config: ConfigAlarme
+    ) {
+        pendenteDaTarefa(context, idAlarme)?.let {
+            salvar(context, it.copy(config = config))
+        }
     }
 
     /*

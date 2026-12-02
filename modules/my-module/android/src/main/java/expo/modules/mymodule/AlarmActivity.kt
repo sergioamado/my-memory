@@ -3,7 +3,6 @@ package expo.modules.mymodule
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Build
 import android.os.Bundle
@@ -29,6 +28,7 @@ class AlarmActivity : Activity() {
         private const val EXTRA_ID_OCORRENCIA = "idOcorrencia"
         private const val EXTRA_TITULO = "titulo"
         private const val EXTRA_TIPO = "tipo"
+        private const val EXTRA_CONFIG = "configAlarme"
 
         fun criarIntent(
             context: Context,
@@ -39,6 +39,7 @@ class AlarmActivity : Activity() {
                 putExtra(EXTRA_ID_OCORRENCIA, oc.id)
                 putExtra(EXTRA_TITULO, oc.titulo)
                 putExtra(EXTRA_TIPO, oc.tipo)
+                putExtra(EXTRA_CONFIG, oc.config.paraJson())
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -48,7 +49,10 @@ class AlarmActivity : Activity() {
 
     private var wakeLock: PowerManager.WakeLock? = null
     private var mediaPlayer: MediaPlayer? = null
+    private var pararVolumeCrescente: () -> Unit = {}
     private var vibrator: Vibrator? = null
+
+    private var config = ConfigAlarme.PADRAO
 
     private var idAlarme = "desconhecido"
     private var idOcorrencia: String? = null
@@ -80,12 +84,23 @@ class AlarmActivity : Activity() {
 
     /*
      * Um novo alarme disparou com esta tela já aberta (singleTop).
-     * Atualiza os dados; som e vibração continuam.
+     * Atualiza os dados; som e vibração continuam (ou trocam, se
+     * a nova tarefa tem outra configuração).
      */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+
+        val anterior = config
+
         exibirAlarme(intent)
+
+        if (config != anterior) {
+            pararSom()
+            pararVibracao()
+            iniciarSom()
+            iniciarVibracao()
+        }
     }
 
 
@@ -96,6 +111,7 @@ class AlarmActivity : Activity() {
         acaoTomada = false
         titulo = intent.getStringExtra(EXTRA_TITULO) ?: "Alarme"
         tipo = intent.getStringExtra(EXTRA_TIPO) ?: "sem_tipo"
+        config = ConfigAlarme.deJson(intent.getStringExtra(EXTRA_CONFIG))
 
         textoTitulo.text = titulo
         textoTipo.text = tipo
@@ -228,6 +244,9 @@ class AlarmActivity : Activity() {
     /*
      * USAGE_ALARM: o som segue o volume de ALARME do celular,
      * e não o de mídia. Assim toca mesmo com a mídia no mudo.
+     *
+     * Som escolhido na tarefa (ou o padrão do app); com volume
+     * crescente, começa baixo e chega ao máximo em 30 s.
      */
     private fun iniciarSom() {
 
@@ -235,40 +254,22 @@ class AlarmActivity : Activity() {
             return
         }
 
+        val player = Sons.criarPlayer(this, config.som) ?: return
+
         try {
-            mediaPlayer =
-                MediaPlayer().apply {
-
-                    setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ALARM)
-                            .setContentType(
-                                AudioAttributes.CONTENT_TYPE_SONIFICATION
-                            )
-                            .build()
-                    )
-
-                    resources.openRawResourceFd(R.raw.alarm).use { afd ->
-                        setDataSource(
-                            afd.fileDescriptor,
-                            afd.startOffset,
-                            afd.length
-                        )
-                    }
-
-                    isLooping = true
-                    prepare()
-                    start()
-                }
-
+            pararVolumeCrescente = Sons.tocar(player, config.volumeCrescente)
+            mediaPlayer = player
         } catch (e: Exception) {
             android.util.Log.e("MyMemory", "ERRO AO TOCAR SOM DO ALARME", e)
-            mediaPlayer?.release()
-            mediaPlayer = null
+            player.release()
         }
     }
 
     private fun iniciarVibracao() {
+
+        if (!config.vibrar) {
+            return
+        }
 
         vibrator =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -290,6 +291,8 @@ class AlarmActivity : Activity() {
     }
 
     private fun pararSom() {
+        pararVolumeCrescente()
+        pararVolumeCrescente = {}
         mediaPlayer?.let {
             if (it.isPlaying) it.stop()
             it.release()

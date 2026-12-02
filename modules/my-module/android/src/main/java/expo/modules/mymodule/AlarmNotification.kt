@@ -39,10 +39,14 @@ object AlarmNotification {
     private const val TAG = "MyMemory"
 
     /*
-     * As configurações de som de um canal não podem ser alteradas
-     * depois de criado. Se mudar o som, troque o ID do canal.
+     * Som e vibração de um canal não podem ser alterados depois
+     * de criado. Por isso há um canal por combinação de som +
+     * vibração (criado na primeira vez que for usado).
      */
-    private const val CANAL_ID = "mymemory_alarmes_v1"
+    private const val PREFIXO_CANAL = "mymemory_alarme_v2_"
+
+    /* Canal único da Fase 1 (só som padrão). Removido. */
+    private const val CANAL_ANTIGO_ID = "mymemory_alarmes_v1"
     private const val CANAL_PENDENTES_ID = "mymemory_pendentes_v1"
 
 
@@ -83,6 +87,8 @@ object AlarmNotification {
 
         criarCanais(context)
 
+        val canal = canalDoAlarme(context, oc.config)
+
         val intentTela =
             AlarmActivity.criarIntent(context, oc)
 
@@ -97,15 +103,16 @@ object AlarmNotification {
 
         val builder =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                Notification.Builder(context, CANAL_ID)
+                Notification.Builder(context, canal)
             } else {
                 @Suppress("DEPRECATION")
                 Notification.Builder(context)
                     .setPriority(Notification.PRIORITY_MAX)
                     .setSound(
-                        uriSom(context),
+                        uriSom(context, oc.config),
                         android.media.AudioManager.STREAM_ALARM
                     )
+                    .setVibrate(if (oc.config.vibrar) PADRAO_VIBRACAO else null)
             }
 
         val notificacao =
@@ -282,14 +289,48 @@ object AlarmNotification {
             )
         }
 
-        if (gerenciador.getNotificationChannel(CANAL_ID) != null) {
-            return
+        /* Fase 1 tinha um canal fixo; os de agora são por som. */
+        if (gerenciador.getNotificationChannel(CANAL_ANTIGO_ID) != null) {
+            gerenciador.deleteNotificationChannel(CANAL_ANTIGO_ID)
         }
+    }
+
+
+    /*
+     * Canal com o som e a vibração desta tarefa. Retorna o ID.
+     *
+     * Este som só toca enquanto o alarme é uma notificação
+     * (celular em uso). Na tela do alarme quem toca é a
+     * AlarmActivity, que também faz o volume crescente.
+     */
+    private fun canalDoAlarme(
+        context: Context,
+        config: ConfigAlarme
+    ): String {
+
+        val chave = "${config.som ?: "padrao"}|${config.vibrar}"
+
+        val id =
+            PREFIXO_CANAL + Integer.toHexString(chave.hashCode())
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return id
+        }
+
+        val gerenciador = gerenciador(context)
+
+        if (gerenciador.getNotificationChannel(id) != null) {
+            return id
+        }
+
+        val nomeSom =
+            if (config.som == null) "som padrão"
+            else config.somTitulo ?: "som personalizado"
 
         val canal =
             NotificationChannel(
-                CANAL_ID,
-                "Alarmes de tarefas",
+                id,
+                "Alarme: $nomeSom" + if (config.vibrar) "" else " (sem vibração)",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
 
@@ -298,7 +339,7 @@ object AlarmNotification {
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
 
                 setSound(
-                    uriSom(context),
+                    uriSom(context, config),
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_ALARM)
                         .setContentType(
@@ -307,18 +348,26 @@ object AlarmNotification {
                         .build()
                 )
 
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 800, 400, 800, 400)
+                enableVibration(config.vibrar)
+
+                if (config.vibrar) {
+                    vibrationPattern = PADRAO_VIBRACAO
+                }
             }
 
         gerenciador.createNotificationChannel(canal)
+
+        return id
     }
 
 
-    private fun uriSom(context: Context): Uri =
-        Uri.parse(
-            "android.resource://${context.packageName}/${R.raw.alarm}"
-        )
+    private val PADRAO_VIBRACAO = longArrayOf(0, 800, 400, 800, 400)
+
+    private fun uriSom(
+        context: Context,
+        config: ConfigAlarme
+    ): Uri =
+        config.som?.let(Uri::parse) ?: Sons.uriPadrao(context)
 
     private fun idNotificacao(idAlarme: String) =
         idAlarme.hashCode()
