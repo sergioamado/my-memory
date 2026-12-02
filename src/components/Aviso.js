@@ -3,9 +3,10 @@ import React, { useEffect, useRef } from 'react';
 import {
   Animated,
   StyleSheet,
-  Text,
   TouchableOpacity,
 } from 'react-native';
+
+import { Text } from './Texto';
 
 
 /*

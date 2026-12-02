@@ -578,37 +578,77 @@ object AlarmScheduler {
         val lista = mutableListOf<Map<String, Any?>>()
 
         for (dados in listarDados(context)) {
-
-            var horario: Long? = dados.timestamp
-            var disparos = dados.disparos
-            var primeiro = true
-            var n = 0
-            var voltas = 0
-
-            while (horario != null && horario <= ate && n < limitePorAlarme && voltas++ < 1_000) {
-
-                if (horario >= de) {
-                    lista.add(
-                        mapOf(
-                            "idTarefa" to dados.idAlarme,
-                            "titulo" to dados.titulo,
-                            "origem" to if (Agenda.eDaAgenda(dados.idAlarme)) "agenda" else "app",
-                            "horario" to java.time.Instant.ofEpochMilli(horario).toString(),
-                            "adiado" to (primeiro && dados.adiado)
-                        )
+            percorrer(context, dados, de, ate, limitePorAlarme) { horario, adiado ->
+                lista.add(
+                    mapOf(
+                        "idTarefa" to dados.idAlarme,
+                        "titulo" to dados.titulo,
+                        "origem" to if (Agenda.eDaAgenda(dados.idAlarme)) "agenda" else "app",
+                        "horario" to java.time.Instant.ofEpochMilli(horario).toString(),
+                        "adiado" to adiado
                     )
-                    n++
-                }
-
-                /* Um adiamento não conta como ocorrência. */
-                if (!(primeiro && dados.adiado)) disparos++
-                primeiro = false
-
-                horario = calcularProxima(context, dados, horario, disparos)
+                )
             }
         }
 
         return lista.sortedBy { it["horario"] as String }
+    }
+
+    /*
+     * Quantos alarmes tocam em cada dia (fuso local), para o
+     * calendário: { "2026-12-02": 3, ... }.
+     */
+    fun previsaoPorDia(
+        context: Context,
+        de: Long,
+        ate: Long
+    ): Map<String, Int> {
+
+        val contagem = sortedMapOf<String, Int>()
+        val zona = zona()
+
+        for (dados in listarDados(context)) {
+            percorrer(context, dados, de, ate, 50_000) { horario, _ ->
+                val dia =
+                    java.time.Instant.ofEpochMilli(horario).atZone(zona).toLocalDate().toString()
+                contagem[dia] = (contagem[dia] ?: 0) + 1
+            }
+        }
+
+        return contagem
+    }
+
+    /*
+     * Percorre os horários de um alarme entre `de` e `ate`.
+     * Recorrentes: uma vez por ocorrência.
+     */
+    private fun percorrer(
+        context: Context,
+        dados: DadosAlarme,
+        de: Long,
+        ate: Long,
+        limite: Int,
+        cada: (horario: Long, adiado: Boolean) -> Unit
+    ) {
+        var horario: Long? = dados.timestamp
+        var disparos = dados.disparos
+        var primeiro = true
+        var n = 0
+        var voltas = 0
+
+        while (horario != null && horario <= ate && n < limite && voltas++ < limite * 2) {
+
+            if (horario >= de) {
+                cada(horario, primeiro && dados.adiado)
+                n++
+            }
+
+            /* Um adiamento não conta como ocorrência. */
+            if (!(primeiro && dados.adiado)) disparos++
+            primeiro = false
+
+            horario = calcularProxima(context, dados, horario, disparos)
+        }
     }
 
 

@@ -254,6 +254,10 @@ object Agenda {
 
         val novos = mutableMapOf<String, Evento>()
 
+        /* Cor de cada agenda: padrão da tela do alarme do evento. */
+        val coresAgenda =
+            listarAgendas(context).associate { it["id"] as String to it["cor"] as String? }
+
         for ((serie, info) in atuais) {
 
             val evento =
@@ -299,7 +303,10 @@ object Agenda {
                             JSONObject().put("tipo", TIPO).put("idEvento", serie).toString(),
                         inicio = dados?.inicio ?: agora,
                         disparos = dados?.disparos ?: 0,
-                        config = dados?.config ?: configSalva(context, serie)
+                        config =
+                            (dados?.config ?: configSalva(context, serie)).let {
+                                if (it.cor == null) it.copy(cor = coresAgenda[evento.idAgenda]) else it
+                            }
                     )
                 )
             }
@@ -337,8 +344,7 @@ object Agenda {
     /* Para o JS espelhar como tarefas. */
     fun listarTarefas(context: Context): List<Map<String, Any?>> {
 
-        val nomes =
-            listarAgendas(context).associate { it["id"] as String to it["nome"] as String }
+        val agendas = listarAgendas(context).associateBy { it["id"] as String }
 
         return lerEventos(context).values.map { ev ->
             val id = idAlarme(ev.serie)
@@ -347,7 +353,8 @@ object Agenda {
                 "idEvento" to ev.serie,
                 "titulo" to ev.titulo,
                 "idAgenda" to ev.idAgenda,
-                "nomeAgenda" to nomes[ev.idAgenda],
+                "nomeAgenda" to agendas[ev.idAgenda]?.get("nome"),
+                "corAgenda" to agendas[ev.idAgenda]?.get("cor"),
                 "desativado" to ev.desativado,
                 "proxima" to AlarmScheduler.obterDados(context, id)
                     ?.let { Instant.ofEpochMilli(it.timestamp).toString() }

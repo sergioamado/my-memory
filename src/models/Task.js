@@ -42,7 +42,23 @@
  *
  * habilitada: false = alarme desligado pelo usuário (a tarefa
  * continua salva e pode ser ligada de novo).
+ *
+ * aparência (opcional, escolhida pelo usuário):
+ *   cor: '#RRGGBB' | null     -> listas, calendário e tela do alarme
+ *   icone: '💧' | null        -> ícone do alarme
+ *   imagem: 'file://' | null  -> imagem do alarme (cópia dentro do app)
  */
+
+export const CORES = [
+  '#E53935', '#F4511E', '#FB8C00', '#F9A825', '#7CB342', '#2E7D32',
+  '#00897B', '#00ACC1', '#1E88E5', '#3949AB', '#8E24AA', '#D81B60',
+  '#6D4C41', '#546E7A',
+];
+
+export const ICONES = [
+  '💧', '💊', '🏃', '🍎', '🛏️', '📚', '🧘', '🦷', '🐶', '🧹', '💼', '🛒',
+  '💰', '📞', '🎂', '🚗', '🌱', '☕', '🍽️', '🚿', '💻', '🎵', '⭐', '❤️',
+];
 
 export const ALARME_PADRAO = {
   som: null,
@@ -255,6 +271,9 @@ export function criarTarefa({
   confirmacao = 'simples',
   alarme = ALARME_PADRAO,
   habilitada = true,
+  cor = null,
+  icone = null,
+  imagem = null,
 }) {
 
   if (!id) {
@@ -290,6 +309,10 @@ export function criarTarefa({
 
     alarme: validarAlarme(alarme),
 
+    cor,
+    icone,
+    imagem,
+
     habilitada,
 
     // Tem próxima ocorrência agendada (atualizado pelo nativo).
@@ -297,5 +320,19 @@ export function criarTarefa({
 
     // Preenchido com o horário calculado pelo módulo nativo.
     proximaOcorrencia: null,
+  };
+}
+
+
+/*
+ * Configuração enviada ao nativo: som/volume/vibração + aparência
+ * da tela do alarme. Evento da agenda sem cor usa a cor da agenda.
+ */
+export function alarmeParaNativo(tarefa) {
+  return {
+    ...validarAlarme(tarefa.alarme),
+    cor: tarefa.cor ?? tarefa.corAgenda ?? null,
+    imagem: tarefa.imagem ?? null,
+    icone: tarefa.icone ?? null,
   };
 }

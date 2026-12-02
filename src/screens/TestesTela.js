@@ -6,17 +6,16 @@ import React, {
 
 import {
   Alert,
-  AppState,
   Image,
-  Linking,
   ScrollView,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from 'react-native';
 
-import { ALARME_PADRAO, criarTarefa } from './src/models/Task';
+import { Text } from '../components/Texto';
+
+import { ALARME_PADRAO, criarTarefa } from '../models/Task';
 
 import {
   alterarConfigAlarme,
@@ -28,9 +27,8 @@ import {
   excluirTarefa,
   listarAlarmesDeHoje,
   pularProximaOcorrencia,
-} from './src/services/taskService';
+} from '../services/taskService';
 
-import { verificarPermissoesAlarme } from './src/services/permissionService';
 
 import {
   descreverResumo,
@@ -38,7 +36,7 @@ import {
   pedirPermissaoAgenda,
   podeLerAgenda,
   salvarAgendasSelecionadas,
-} from './src/services/calendarService';
+} from '../services/calendarService';
 
 import {
   confirmarOcorrencia,
@@ -47,19 +45,19 @@ import {
   listarPendentes,
   obterOcorrencia,
   sincronizar,
-} from './src/services/occurrenceService';
+} from '../services/occurrenceService';
 
-import { carregarTarefas } from './src/storage/taskStorage';
+import { carregarTarefas } from '../storage/taskStorage';
 
-import ConfirmacaoTela from './src/screens/ConfirmacaoTela';
-import AlarmesTela from './src/screens/AlarmesTela';
-import ConfigAlarmeEditor from './src/components/ConfigAlarmeEditor';
-import Aviso from './src/components/Aviso';
+import ConfirmacaoTela from './ConfirmacaoTela';
+import ConfigAlarmeEditor from '../components/ConfigAlarmeEditor';
+import { useApp } from '../context/AppContext';
+import { router } from 'expo-router';
 
 
 /*
  * ============================================================
- * TELA DE TESTE (FASES 2a-2d E AGENDA)
+ * TELA DE TESTES (Ajustes -> Testes)
  * ============================================================
  *
  * Cada botão cria UMA tarefa de teste (a anterior é excluída).
@@ -108,11 +106,6 @@ function quando(iso) {
     : formatar(iso);
 }
 
-/* mymemory://confirmar?ocorrencia=<id>  ->  id */
-function idDoLink(url) {
-  const m = /^mymemory:\/\/confirmar\?ocorrencia=([^&]+)/.exec(url ?? '');
-  return m ? decodeURIComponent(m[1]) : null;
-}
 
 const NOMES_ESTADO = {
   pendente: '⏳ pendente',
@@ -206,7 +199,10 @@ const CENARIOS = [
 ];
 
 
-export default function App() {
+export default function TestesTela() {
+
+  const { avisar, versao } = useApp();
+
 
   const [tarefa, setTarefa] = useState(null);
   const [pendentes, setPendentes] = useState([]);
@@ -222,16 +218,7 @@ export default function App() {
   /* Tudo o que ainda toca hoje (app + agenda). */
   const [alarmesHoje, setAlarmesHoje] = useState([]);
   const [verTodosHoje, setVerTodosHoje] = useState(false);
-  /* Tela de ligar / desligar alarmes aberta. */
-  const [gerenciando, setGerenciando] = useState(false);
-  /* Aviso que some sozinho: { texto, tipo } */
-  const [aviso, setAviso] = useState(null);
-
-  const mostrarAviso = useCallback((texto, tipo = 'sucesso') => {
-    setAviso({ texto, tipo });
-  }, []);
-
-  const fecharAviso = useCallback(() => setAviso(null), []);
+  const mostrarAviso = avisar;
 
 
   const abrirConfirmacao = useCallback(async (oc) => {
@@ -273,48 +260,10 @@ export default function App() {
   }, [mostrarAviso]);
 
 
-  /* Abre a confirmação a partir do link vindo do alarme. */
-  const abrirLink = useCallback(async (url) => {
-    const id = idDoLink(url);
-    if (!id) return;
-
-    await recarregar();
-
-    const oc = await obterOcorrencia(id);
-
-    if (oc) {
-      await abrirConfirmacao(oc);
-    } else {
-      Alert.alert('Aviso', 'Ocorrência não encontrada.');
-    }
-  }, [recarregar, abrirConfirmacao]);
-
-
+  /* Ao abrir e sempre que o app sincroniza (ex.: confirmou uma tarefa). */
   useEffect(() => {
-    verificarPermissoesAlarme().catch(erro =>
-      console.error('ERRO AO VERIFICAR PERMISSÕES:', erro)
-    );
-
     recarregar();
-
-    /* App aberto pelo alarme (estava fechado). */
-    Linking.getInitialURL().then(abrirLink);
-
-    /* App já aberto, trazido para frente pelo alarme. */
-    const assinaturaLink =
-      Linking.addEventListener('url', ({ url }) => abrirLink(url));
-
-    /* Voltou para o app: sincroniza. */
-    const assinaturaEstado =
-      AppState.addEventListener('change', estado => {
-        if (estado === 'active') recarregar();
-      });
-
-    return () => {
-      assinaturaLink.remove();
-      assinaturaEstado.remove();
-    };
-  }, [recarregar, abrirLink]);
+  }, [recarregar, versao]);
 
 
   const confirmar = async (oc, fotoTemporaria) => {
@@ -498,21 +447,6 @@ export default function App() {
   });
 
 
-  if (gerenciando) {
-    return (
-      <View style={{ flex: 1 }}>
-        <AlarmesTela
-          onAviso={mostrarAviso}
-          onFechar={() => {
-            setGerenciando(false);
-            recarregar();
-          }}
-        />
-        <Aviso aviso={aviso} onFechar={fecharAviso} />
-      </View>
-    );
-  }
-
   if (confirmando) {
     return (
       <ConfirmacaoTela
@@ -529,8 +463,7 @@ export default function App() {
     <View style={{ flex: 1 }}>
     <ScrollView contentContainerStyle={styles.container}>
 
-      <Text style={styles.titulo}>MyMemory</Text>
-      <Text style={styles.subtitulo}>Teste de recorrência e confirmação</Text>
+      <Text style={styles.subtitulo}>Cenários rápidos para testar alarmes</Text>
 
       <View style={[styles.info, styles.hoje]}>
         <Text style={styles.infoTitulo}>⏰ Alarmes de hoje</Text>
@@ -572,7 +505,7 @@ export default function App() {
           <Acao
             cor="#34495e"
             texto="🔕 Ligar / desligar alarmes"
-            onPress={() => setGerenciando(true)}
+            onPress={() => router.push('/tarefas')}
           />
         </View>
       </View>
@@ -792,8 +725,6 @@ export default function App() {
       )}
 
     </ScrollView>
-
-    <Aviso aviso={aviso} onFechar={fecharAviso} />
     </View>
   );
 }
@@ -819,7 +750,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     alignItems: 'center',
     padding: 20,
-    paddingTop: 60,
+    paddingTop: 16,
   },
 
   titulo: {

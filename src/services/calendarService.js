@@ -127,12 +127,16 @@ async function espelharAgenda() {
         origem: 'agenda',
         idEvento: n.idEvento,
         nomeAgenda: n.nomeAgenda,
+        corAgenda: n.corAgenda ?? null,
         inicio: anterior?.inicio ?? new Date().toISOString(),
         recorrencia: { tipo: 'agenda' },
 
         /* Escolhas do usuário: mantidas. */
         confirmacao: anterior?.confirmacao ?? 'simples',
         alarme: anterior?.alarme ?? ALARME_PADRAO,
+        cor: anterior?.cor ?? null,
+        icone: anterior?.icone ?? null,
+        imagem: anterior?.imagem ?? null,
 
         habilitada: !n.desativado,
         ativo: n.proxima != null,

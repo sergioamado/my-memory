@@ -12,7 +12,11 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.Gravity
 import android.view.WindowManager
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.net.Uri
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -59,6 +63,10 @@ class AlarmActivity : Activity() {
     private var titulo = "Alarme"
     private var tipo = "sem_tipo"
 
+    private lateinit var layoutRaiz: LinearLayout
+    private lateinit var textoCabecalho: TextView
+    private lateinit var textoIcone: TextView
+    private lateinit var imagemAlarme: ImageView
     private lateinit var textoTitulo: TextView
     private lateinit var textoTipo: TextView
     private lateinit var textoHorario: TextView
@@ -118,6 +126,8 @@ class AlarmActivity : Activity() {
         textoId.text = "ID: $idAlarme"
         textoHorario.text =
             SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+
+        aplicarAparencia()
 
         /*
          * A tela assumiu o alarme: remove a notificação (que estava
@@ -181,6 +191,8 @@ class AlarmActivity : Activity() {
                 setPadding(40, 40, 40, 40)
             }
 
+        layoutRaiz = layout
+
         fun texto(tamanho: Float, topo: Int = 0, base: Int = 0) =
             TextView(this).apply {
                 textSize = tamanho
@@ -189,6 +201,18 @@ class AlarmActivity : Activity() {
             }
 
         val cabecalho = texto(32f).apply { text = "🔔 ALARME" }
+        textoCabecalho = cabecalho
+
+        textoIcone = texto(64f, topo = 20).apply { visibility = android.view.View.GONE }
+
+        imagemAlarme =
+            ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                clipToOutline = true
+                background =
+                    android.graphics.drawable.GradientDrawable().apply { cornerRadius = 40f }
+                visibility = android.view.View.GONE
+            }
 
         textoTitulo = texto(28f, topo = 40, base = 20)
         textoTipo = texto(20f)
@@ -210,6 +234,11 @@ class AlarmActivity : Activity() {
             }
 
         layout.addView(cabecalho)
+        layout.addView(textoIcone)
+        layout.addView(
+            imagemAlarme,
+            LinearLayout.LayoutParams(560, 560).apply { setMargins(0, 40, 0, 0) }
+        )
         layout.addView(textoTitulo)
         layout.addView(textoTipo)
         layout.addView(textoHorario)
@@ -233,6 +262,62 @@ class AlarmActivity : Activity() {
 
         setContentView(layout)
     }
+
+
+    /*
+     * ============================================================
+     * APARÊNCIA (cor, ícone e imagem escolhidos na tarefa)
+     * ============================================================
+     */
+    private fun aplicarAparencia() {
+
+        val cor =
+            config.cor?.let {
+                try { Color.parseColor(it) } catch (e: Exception) { null }
+            }
+
+        if (cor != null) {
+            layoutRaiz.setBackgroundColor(cor)
+
+            /* Texto claro em fundo escuro e vice-versa. */
+            val luminancia =
+                (0.299 * Color.red(cor) + 0.587 * Color.green(cor) + 0.114 * Color.blue(cor)) / 255
+            val corTexto = if (luminancia < 0.6) Color.WHITE else Color.BLACK
+
+            listOf(textoCabecalho, textoIcone, textoTitulo, textoTipo, textoHorario, textoId)
+                .forEach { it.setTextColor(corTexto) }
+        }
+
+        textoIcone.text = config.icone ?: ""
+        textoIcone.visibility =
+            if (config.icone.isNullOrBlank() || config.imagem != null) android.view.View.GONE
+            else android.view.View.VISIBLE
+
+        val bitmap = config.imagem?.let { carregarImagem(it) }
+        imagemAlarme.setImageBitmap(bitmap)
+        imagemAlarme.visibility =
+            if (bitmap != null) android.view.View.VISIBLE else android.view.View.GONE
+    }
+
+    /* Lê a imagem já reduzida (evita estourar a memória com fotos grandes). */
+    private fun carregarImagem(uri: String): android.graphics.Bitmap? =
+        try {
+            val u = Uri.parse(uri)
+            val limites = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, limites) }
+
+            var amostra = 1
+            while (limites.outWidth / (amostra * 2) >= 600 && limites.outHeight / (amostra * 2) >= 600) {
+                amostra *= 2
+            }
+
+            contentResolver.openInputStream(u)?.use {
+                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = amostra })
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("MyMemory", "ERRO AO CARREGAR IMAGEM DO ALARME: $uri", e)
+            null
+        }
 
 
     /*

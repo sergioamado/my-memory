@@ -7,10 +7,11 @@ import {
   ActivityIndicator,
   Linking,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+
+import { Text } from './Texto';
 
 import {
   CameraView,

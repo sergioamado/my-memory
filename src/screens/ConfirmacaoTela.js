@@ -4,17 +4,20 @@ import {
   ActivityIndicator,
   Image,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from 'react-native';
 
+import { Text } from '../components/Texto';
+
 import CameraCaptura from '../components/CameraCaptura';
+import { AvatarTarefa } from '../components/ui';
 import { apagarFoto } from '../storage/photoStorage';
+import { quando, useTema } from '../theme';
 
 
 function formatar(iso) {
-  return iso ? new Date(iso).toLocaleString() : '—';
+  return quando(iso) ?? '—';
 }
 
 
@@ -34,11 +37,13 @@ function formatar(iso) {
  */
 export default function ConfirmacaoTela({
   ocorrencia,
+  tarefa = null,
   exigeFoto = false,
   onConfirmar,
   onFechar,
 }) {
 
+  const t = useTema();
   const [enviando, setEnviando] = useState(false);
   const [cameraAberta, setCameraAberta] = useState(false);
   const [foto, setFoto] = useState(null);
@@ -81,18 +86,28 @@ export default function ConfirmacaoTela({
   }
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: t.fundo }]}>
 
-      <Text style={styles.rotulo}>Você fez esta tarefa?</Text>
+      {(tarefa?.cor ?? tarefa?.corAgenda) ? (
+        <View style={[styles.faixa, { backgroundColor: tarefa.cor ?? tarefa.corAgenda }]} />
+      ) : null}
 
-      <Text style={styles.titulo}>{ocorrencia.titulo}</Text>
+      {(tarefa?.imagem || tarefa?.icone) ? (
+        <View style={styles.avatar}>
+          <AvatarTarefa tarefa={tarefa} tamanho={140} />
+        </View>
+      ) : null}
 
-      <Text style={styles.detalhe}>
+      <Text style={[styles.rotulo, { color: t.textoSuave }]}>Você fez esta tarefa?</Text>
+
+      <Text style={[styles.titulo, { color: t.texto }]}>{ocorrencia.titulo}</Text>
+
+      <Text style={[styles.detalhe, { color: t.textoSuave }]}>
         Prevista para {formatar(ocorrencia.previsto)}
       </Text>
 
       {ocorrencia.insistencias > 0 && (
-        <Text style={styles.detalhe}>
+        <Text style={[styles.detalhe, { color: t.textoSuave }]}>
           O alarme já insistiu {ocorrencia.insistencias}{' '}
           {ocorrencia.insistencias === 1 ? 'vez' : 'vezes'}
         </Text>
@@ -110,9 +125,9 @@ export default function ConfirmacaoTela({
         <View style={styles.areaFoto}>
 
           {foto
-            ? <Image source={{ uri: foto }} style={styles.foto} />
+            ? <Image source={{ uri: foto }} style={[styles.foto, { backgroundColor: t.cartaoAlt }]} />
             : (
-              <Text style={styles.detalhe}>
+              <Text style={[styles.detalhe, { color: t.textoSuave }]}>
                 📷 Esta tarefa precisa de uma foto como comprovação.
               </Text>
             )}
@@ -167,6 +182,19 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     justifyContent: 'center',
     padding: 24,
+  },
+
+  faixa: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 10,
+  },
+
+  avatar: {
+    alignItems: 'center',
+    marginBottom: 20,
   },
 
   rotulo: {

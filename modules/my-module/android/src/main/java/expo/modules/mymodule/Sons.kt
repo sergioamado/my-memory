@@ -21,14 +21,20 @@ import org.json.JSONObject
  *   som: null | 'content://...',   // null = som padrão do app
  *   somTitulo: null | 'Nome',
  *   volumeCrescente: false,
- *   vibrar: true
+ *   vibrar: true,
+ *   cor: null | '#RRGGBB',          // aparência da tela do alarme
+ *   imagem: null | 'file://...',
+ *   icone: null | '💧'
  * }
  */
 data class ConfigAlarme(
     val som: String? = null,
     val somTitulo: String? = null,
     val volumeCrescente: Boolean = false,
-    val vibrar: Boolean = true
+    val vibrar: Boolean = true,
+    val cor: String? = null,
+    val imagem: String? = null,
+    val icone: String? = null
 ) {
 
     fun paraJson(): String =
@@ -37,6 +43,9 @@ data class ConfigAlarme(
             put("somTitulo", somTitulo ?: JSONObject.NULL)
             put("volumeCrescente", volumeCrescente)
             put("vibrar", vibrar)
+            put("cor", cor ?: JSONObject.NULL)
+            put("imagem", imagem ?: JSONObject.NULL)
+            put("icone", icone ?: JSONObject.NULL)
         }.toString()
 
     companion object {
@@ -59,7 +68,10 @@ data class ConfigAlarme(
                     som = texto("som"),
                     somTitulo = texto("somTitulo"),
                     volumeCrescente = o.optBoolean("volumeCrescente", false),
-                    vibrar = o.optBoolean("vibrar", true)
+                    vibrar = o.optBoolean("vibrar", true),
+                    cor = texto("cor"),
+                    imagem = texto("imagem"),
+                    icone = texto("icone")
                 )
             } catch (e: Exception) {
                 Log.e("MyMemory", "CONFIGURAÇÃO DO ALARME INVÁLIDA: $json", e)

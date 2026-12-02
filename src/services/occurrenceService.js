@@ -2,6 +2,7 @@ import MyModule from 'my-module';
 
 import {
   listarHistorico,
+  listarHistoricoPeriodo,
   listarPendentes,
   marcarConcluida,
   obterOcorrencia,
@@ -103,6 +104,23 @@ async function executarSincronizacao() {
 
 
 /*
+ * Ocorrência pelo id. Se acabou de tocar e ainda não está no
+ * histórico, busca direto no nativo (rápido, sem sincronizar tudo).
+ */
+export async function buscarOcorrencia(id) {
+
+  const salva = await obterOcorrencia(id);
+  if (salva) return salva;
+
+  const nativa = MyModule.obterOcorrencias().find(oc => oc.id === id);
+  if (!nativa) return null;
+
+  await salvarOcorrencia(nativa);
+  return await obterOcorrencia(id);
+}
+
+
+/*
  * A tarefa desta ocorrência exige foto?
  * (Se a tarefa não existir mais, vale a confirmação simples.)
  */
@@ -185,6 +203,7 @@ export async function confirmarOcorrencia(
 
 export {
   listarHistorico,
+  listarHistoricoPeriodo,
   listarPendentes,
   obterOcorrencia,
 };

@@ -130,6 +130,9 @@ declare class MyModule
   /** Alarmes (app e agenda) que vão tocar entre duas datas ISO. */
   listarPrevisaoAlarmes(deISO: string, ateISO: string): Promise<AlarmePrevisto[]>;
 
+  /** Quantos alarmes tocam por dia (fuso local): { 'AAAA-MM-DD': n }. */
+  contarPrevisaoPorDia(deISO: string, ateISO: string): Promise<Record<string, number>>;
+
   /** Eventos que viraram tarefa. */
   listarTarefasAgenda(): Promise<TarefaAgendaNativa[]>;
 

@@ -9,7 +9,8 @@ import {
 
 import { removerPendentesDaTarefa } from '../storage/historyStorage';
 
-import { validarAlarme } from '../models/Task';
+import { alarmeParaNativo, validarAlarme } from '../models/Task';
+import { apagarImagem } from '../storage/imageStorage';
 
 
 /*
@@ -27,7 +28,7 @@ async function agendarTarefaNoAndroid(tarefa) {
     tarefa.titulo,
     tarefa.tipo ?? 'sem_tipo',
     JSON.stringify(tarefa.recorrencia),
-    JSON.stringify(validarAlarme(tarefa.alarme))
+    JSON.stringify(alarmeParaNativo(tarefa))
   );
 }
 
@@ -147,6 +148,9 @@ export async function excluirTarefa(idAlarme) {
   await MyModule.descartarOcorrenciasPendentes(idAlarme);
   await removerPendentesDaTarefa(idAlarme);
 
+  const tarefa = (await carregarTarefas()).find(t => t.id === idAlarme);
+  apagarImagem(tarefa?.imagem);
+
   await removerTarefa(idAlarme);
 
   return true;
@@ -226,16 +230,17 @@ export async function editarTarefa(
 export async function alterarConfigAlarme(tarefa, alarme) {
 
   const config = validarAlarme(alarme);
+  const atualizada = { ...tarefa, alarme: config };
 
   /*
    * Desligada: só guarda, vale quando for ligada de novo.
    * (Da agenda: o nativo guarda sempre, para os reagendamentos.)
    */
   if (tarefa.habilitada !== false || ehDaAgenda(tarefa)) {
-    await MyModule.atualizarConfigAlarme(tarefa.id, JSON.stringify(config));
+    await MyModule.atualizarConfigAlarme(tarefa.id, JSON.stringify(alarmeParaNativo(atualizada)));
   }
 
-  return await atualizarTarefa({ ...tarefa, alarme: config });
+  return await atualizarTarefa(atualizada);
 }
 
 
@@ -356,4 +361,42 @@ export async function listarAlarmesDeHoje() {
     agora.toISOString(),
     fimDoDia.toISOString()
   );
+}
+
+
+/* Alarmes (app e agenda) que tocam entre duas datas. */
+export async function listarAlarmesPeriodo(de, ate) {
+  return await MyModule.listarPrevisaoAlarmes(de.toISOString(), ate.toISOString());
+}
+
+/* Quantos alarmes por dia (fuso local): { 'AAAA-MM-DD': n } */
+export async function contarAlarmesPorDia(de, ate) {
+  return await MyModule.contarPrevisaoPorDia(de.toISOString(), ate.toISOString());
+}
+
+/* Tarefa pelo id (null se não existir). */
+export async function obterTarefa(id) {
+  const tarefas = await carregarTarefas();
+  return tarefas.find(t => t.id === id) ?? null;
+}
+
+
+/*
+ * APARÊNCIA: cor, ícone e imagem do alarme.
+ *
+ * Não reagenda. A imagem antiga (se trocada) é apagada.
+ */
+export async function alterarAparencia(tarefa, { cor, icone, imagem }) {
+
+  const atualizada = { ...tarefa, cor, icone, imagem };
+
+  if (tarefa.imagem && tarefa.imagem !== imagem) {
+    apagarImagem(tarefa.imagem);
+  }
+
+  if (tarefa.habilitada !== false || tarefa.origem === 'agenda') {
+    await MyModule.atualizarConfigAlarme(tarefa.id, JSON.stringify(alarmeParaNativo(atualizada)));
+  }
+
+  return await atualizarTarefa(atualizada);
 }

@@ -191,3 +191,17 @@ export async function removerPendentesDaTarefa(idTarefa) {
     { $idTarefa: idTarefa }
   );
 }
+
+
+/* Ocorrências previstas entre duas datas ISO (para o calendário). */
+export async function listarHistoricoPeriodo(deISO, ateISO) {
+
+  const db = await banco();
+
+  return await db.getAllAsync(
+    `SELECT * FROM ocorrencias
+      WHERE previsto >= $de AND previsto <= $ate
+      ORDER BY previsto ASC`,
+    { $de: deISO, $ate: ateISO }
+  );
+}

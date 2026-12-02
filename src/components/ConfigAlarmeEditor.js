@@ -8,16 +8,19 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
-  Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+
+import { Text } from './Texto';
 
 import {
   listarSons,
   pararPrevia,
   tocarPrevia,
 } from '../services/soundService';
+
+import { useTema } from '../theme';
 
 
 /*
@@ -31,6 +34,8 @@ import {
  * onChange(novoValor)
  */
 export default function ConfigAlarmeEditor({ valor, onChange }) {
+
+  const t = useTema();
 
   const [sons, setSons] = useState(null);
   const [listaAberta, setListaAberta] = useState(false);
@@ -94,14 +99,14 @@ export default function ConfigAlarmeEditor({ valor, onChange }) {
         onPress={abrirLista}
         activeOpacity={0.7}
       >
-        <Text style={styles.rotulo}>Som</Text>
-        <Text style={styles.valorSom} numberOfLines={1}>
+        <Text style={[styles.rotulo, { color: t.texto }]}>Som</Text>
+        <Text style={[styles.valorSom, { color: t.primaria }]} numberOfLines={1}>
           {valor.somTitulo ?? 'Padrão do MyMemory'} {listaAberta ? '▲' : '▼'}
         </Text>
       </TouchableOpacity>
 
       {listaAberta && (
-        <View style={styles.lista}>
+        <View style={[styles.lista, { backgroundColor: t.cartaoAlt }]}>
           {sons == null
             ? <ActivityIndicator style={{ margin: 12 }} />
             : (
@@ -112,20 +117,20 @@ export default function ConfigAlarmeEditor({ valor, onChange }) {
                   const emPrevia = tocando === chave(som.uri);
 
                   return (
-                    <View key={chave(som.uri)} style={styles.itemSom}>
+                    <View key={chave(som.uri)} style={[styles.itemSom, { borderBottomColor: t.borda }]}>
 
                       <TouchableOpacity
                         style={styles.botaoPrevia}
                         onPress={() => alternarPrevia(som)}
                       >
-                        <Text style={styles.textoPrevia}>{emPrevia ? '■' : '▶'}</Text>
+                        <Text style={[styles.textoPrevia, { color: t.primaria }]}>{emPrevia ? '■' : '▶'}</Text>
                       </TouchableOpacity>
 
                       <TouchableOpacity
                         style={{ flex: 1 }}
                         onPress={() => escolher(som)}
                       >
-                        <Text style={[styles.tituloSom, escolhido && styles.escolhido]}>
+                        <Text style={[styles.tituloSom, { color: t.texto }, escolhido && { color: t.sucesso, fontWeight: 'bold' }]}>
                           {escolhido ? '✓ ' : ''}{som.titulo}
                         </Text>
                       </TouchableOpacity>
@@ -140,19 +145,23 @@ export default function ConfigAlarmeEditor({ valor, onChange }) {
 
       <View style={styles.linhaOpcao}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.rotulo}>Volume crescente</Text>
-          <Text style={styles.ajuda}>Começa baixo e chega ao máximo em 30 s</Text>
+          <Text style={[styles.rotulo, { color: t.texto }]}>Volume crescente</Text>
+          <Text style={[styles.ajuda, { color: t.textoSuave }]}>Começa baixo e chega ao máximo em 30 s</Text>
         </View>
         <Switch
           value={valor.volumeCrescente}
+          trackColor={{ true: t.primaria }}
+          thumbColor="#ffffff"
           onValueChange={v => onChange({ ...valor, volumeCrescente: v })}
         />
       </View>
 
       <View style={styles.linhaOpcao}>
-        <Text style={[styles.rotulo, { flex: 1 }]}>Vibrar</Text>
+        <Text style={[styles.rotulo, { flex: 1, color: t.texto }]}>Vibrar</Text>
         <Switch
           value={valor.vibrar}
+          trackColor={{ true: t.primaria }}
+          thumbColor="#ffffff"
           onValueChange={v => onChange({ ...valor, vibrar: v })}
         />
       </View>

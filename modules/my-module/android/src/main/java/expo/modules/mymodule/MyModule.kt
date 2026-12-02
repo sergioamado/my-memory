@@ -182,6 +182,22 @@ class MyModule : Module() {
             )
         }
 
+        /* Quantos alarmes por dia (fuso local): { 'AAAA-MM-DD': n }. */
+        AsyncFunction("contarPrevisaoPorDia") {
+            deISO: String,
+            ateISO: String ->
+
+            val context =
+                appContext.reactContext
+                    ?: return@AsyncFunction emptyMap<String, Int>()
+
+            return@AsyncFunction AlarmScheduler.previsaoPorDia(
+                context,
+                Instant.parse(deISO).toEpochMilli(),
+                Instant.parse(ateISO).toEpochMilli()
+            )
+        }
+
         /* Eventos que viraram tarefa (o JS espelha na lista). */
         AsyncFunction("listarTarefasAgenda") {
             val context =
