@@ -43,3 +43,6 @@ yarn-error.*
 
 # Build files
 **/build/
+
+# Cache do Gradle do módulo nativo (gerado no build)
+modules/my-module/android/.gradle/
