@@ -2,11 +2,15 @@ import React, { useState } from 'react';
 
 import {
   ActivityIndicator,
+  Image,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+
+import CameraCaptura from '../components/CameraCaptura';
+import { apagarFoto } from '../storage/photoStorage';
 
 
 function formatar(iso) {
@@ -22,26 +26,59 @@ function formatar(iso) {
  * Parar o alarme não conclui a tarefa: o usuário precisa
  * confirmar aqui que fez. Até lá o alarme volta a cada 5 min.
  *
- * (Fase 2c: tarefas com foto obrigatória vão pedir a foto aqui.)
+ * Se a tarefa exige foto, o botão de confirmar só aparece
+ * depois que a foto foi tirada.
+ *
+ * onConfirmar(ocorrencia, fotoTemporaria): se a confirmação
+ * falhar, esta tela continua aberta com a foto, para tentar de novo.
  */
 export default function ConfirmacaoTela({
   ocorrencia,
+  exigeFoto = false,
   onConfirmar,
   onFechar,
 }) {
 
   const [enviando, setEnviando] = useState(false);
+  const [cameraAberta, setCameraAberta] = useState(false);
+  const [foto, setFoto] = useState(null);
 
   const pendente = ocorrencia.estado === 'pendente';
+  const podeConfirmar = pendente && (!exigeFoto || foto);
+
+
+  const trocarFoto = (novaUri) => {
+    apagarFoto(foto);
+    setFoto(novaUri);
+  };
 
   const confirmar = async () => {
     setEnviando(true);
     try {
-      await onConfirmar(ocorrencia);
+      await onConfirmar(ocorrencia, foto);
     } finally {
       setEnviando(false);
     }
   };
+
+  const fechar = () => {
+    /* Foto tirada e não usada: descarta o temporário. */
+    apagarFoto(foto);
+    onFechar();
+  };
+
+
+  if (cameraAberta) {
+    return (
+      <CameraCaptura
+        onFoto={uri => {
+          trocarFoto(uri);
+          setCameraAberta(false);
+        }}
+        onCancelar={() => setCameraAberta(false)}
+      />
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -69,7 +106,32 @@ export default function ConfirmacaoTela({
         </Text>
       )}
 
-      {pendente && (
+      {pendente && exigeFoto && (
+        <View style={styles.areaFoto}>
+
+          {foto
+            ? <Image source={{ uri: foto }} style={styles.foto} />
+            : (
+              <Text style={styles.detalhe}>
+                📷 Esta tarefa precisa de uma foto como comprovação.
+              </Text>
+            )}
+
+          <TouchableOpacity
+            style={[styles.botao, styles.botaoFoto]}
+            onPress={() => setCameraAberta(true)}
+            disabled={enviando}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.textoBotao}>
+              {foto ? 'TIRAR OUTRA FOTO' : 'TIRAR FOTO'}
+            </Text>
+          </TouchableOpacity>
+
+        </View>
+      )}
+
+      {podeConfirmar && (
         <TouchableOpacity
           style={[styles.botao, styles.botaoConfirmar]}
           onPress={confirmar}
@@ -84,7 +146,7 @@ export default function ConfirmacaoTela({
 
       <TouchableOpacity
         style={[styles.botao, styles.botaoFechar]}
-        onPress={onFechar}
+        onPress={fechar}
         disabled={enviando}
         activeOpacity={0.7}
       >
@@ -135,6 +197,20 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
 
+  areaFoto: {
+    marginTop: 24,
+    alignItems: 'stretch',
+  },
+
+  foto: {
+    width: '100%',
+    aspectRatio: 3 / 4,
+    maxHeight: 280,
+    borderRadius: 10,
+    backgroundColor: '#eee',
+    resizeMode: 'cover',
+  },
+
   botao: {
     padding: 18,
     borderRadius: 10,
@@ -142,9 +218,14 @@ const styles = StyleSheet.create({
     marginTop: 20,
   },
 
+  botaoFoto: {
+    backgroundColor: '#3498db',
+    marginTop: 12,
+  },
+
   botaoConfirmar: {
     backgroundColor: '#27ae60',
-    marginTop: 40,
+    marginTop: 24,
   },
 
   botaoFechar: {

@@ -43,6 +43,8 @@ function banco() {
           ON ocorrencias (idTarefa, previsto);
       `);
 
+      await migrar(db);
+
       return db;
     })();
 
@@ -53,6 +55,24 @@ function banco() {
   }
 
   return bancoPromise;
+}
+
+
+/*
+ * Migrações do banco (PRAGMA user_version = versão atual).
+ */
+async function migrar(db) {
+
+  const { user_version: versao } =
+    await db.getFirstAsync('PRAGMA user_version');
+
+  if (versao < 1) {
+    /* v1: caminho da foto que comprova a tarefa. */
+    await db.execAsync(`
+      ALTER TABLE ocorrencias ADD COLUMN foto TEXT;
+      PRAGMA user_version = 1;
+    `);
+  }
 }
 
 
@@ -96,15 +116,17 @@ export async function salvarOcorrencia(oc) {
 }
 
 
-export async function marcarConcluida(id, concluidaEm) {
+export async function marcarConcluida(id, concluidaEm, foto = null) {
 
   const db = await banco();
 
   await db.runAsync(
     `UPDATE ocorrencias
-        SET estado = 'concluida', concluidaEm = $concluidaEm
+        SET estado = 'concluida',
+            concluidaEm = $concluidaEm,
+            foto = COALESCE($foto, foto)
       WHERE id = $id`,
-    { $id: id, $concluidaEm: concluidaEm }
+    { $id: id, $concluidaEm: concluidaEm, $foto: foto }
   );
 }
 

@@ -7,6 +7,7 @@ import React, {
 import {
   Alert,
   AppState,
+  Image,
   Linking,
   ScrollView,
   StyleSheet,
@@ -28,6 +29,7 @@ import { verificarPermissoesAlarme } from './src/services/permissionService';
 
 import {
   confirmarOcorrencia,
+  exigeFoto,
   listarHistorico,
   listarPendentes,
   obterOcorrencia,
@@ -41,7 +43,7 @@ import ConfirmacaoTela from './src/screens/ConfirmacaoTela';
 
 /*
  * ============================================================
- * TELA DE TESTE (FASES 2a e 2b)
+ * TELA DE TESTE (FASES 2a, 2b e 2c)
  * ============================================================
  *
  * Cada botão cria UMA tarefa de teste (a anterior é excluída).
@@ -175,7 +177,17 @@ export default function App() {
   const [tarefa, setTarefa] = useState(null);
   const [pendentes, setPendentes] = useState([]);
   const [historico, setHistorico] = useState([]);
+  /* { ocorrencia, exigeFoto } */
   const [confirmando, setConfirmando] = useState(null);
+  const [comFoto, setComFoto] = useState(false);
+
+
+  const abrirConfirmacao = useCallback(async (oc) => {
+    setConfirmando({
+      ocorrencia: oc,
+      exigeFoto: await exigeFoto(oc),
+    });
+  }, []);
 
 
   /*
@@ -209,11 +221,11 @@ export default function App() {
     const oc = await obterOcorrencia(id);
 
     if (oc) {
-      setConfirmando(oc);
+      await abrirConfirmacao(oc);
     } else {
       Alert.alert('Aviso', 'Ocorrência não encontrada.');
     }
-  }, [recarregar]);
+  }, [recarregar, abrirConfirmacao]);
 
 
   useEffect(() => {
@@ -243,9 +255,9 @@ export default function App() {
   }, [recarregar, abrirLink]);
 
 
-  const confirmar = async (oc) => {
+  const confirmar = async (oc, fotoTemporaria) => {
     try {
-      await confirmarOcorrencia(oc.id);
+      await confirmarOcorrencia(oc.id, { fotoTemporaria });
       setConfirmando(null);
       Alert.alert('Muito bem!', `"${oc.titulo}" foi concluída.`);
     } catch (erro) {
@@ -275,8 +287,9 @@ export default function App() {
     const nova =
       criarTarefa({
         id: `teste_${Date.now()}`,
-        titulo: cenario.nome,
+        titulo: comFoto ? `${cenario.nome} 📷` : cenario.nome,
         tipo: 'teste_recorrencia',
+        confirmacao: comFoto ? 'foto' : 'simples',
         ...cenario.montar(),
       });
 
@@ -329,7 +342,8 @@ export default function App() {
   if (confirmando) {
     return (
       <ConfirmacaoTela
-        ocorrencia={confirmando}
+        ocorrencia={confirmando.ocorrencia}
+        exigeFoto={confirmando.exigeFoto}
         onConfirmar={confirmar}
         onFechar={() => setConfirmando(null)}
       />
@@ -353,11 +367,24 @@ export default function App() {
                 <Text style={styles.infoTexto}>{oc.titulo}</Text>
                 <Text style={styles.infoMenor}>{formatar(oc.previsto)}</Text>
               </View>
-              <Acao cor="#27ae60" texto="Concluí" onPress={() => setConfirmando(oc)} />
+              <Acao cor="#27ae60" texto="Concluí" onPress={() => abrirConfirmacao(oc)} />
             </View>
           ))}
         </View>
       )}
+
+      <View style={[styles.linha, styles.escolhaConfirmacao]}>
+        <Acao
+          cor={comFoto ? '#bdc3c7' : '#27ae60'}
+          texto="Confirmação simples"
+          onPress={() => setComFoto(false)}
+        />
+        <Acao
+          cor={comFoto ? '#27ae60' : '#bdc3c7'}
+          texto="Confirmação com foto 📷"
+          onPress={() => setComFoto(true)}
+        />
+      </View>
 
       {CENARIOS.map(cenario => (
         <TouchableOpacity
@@ -377,6 +404,10 @@ export default function App() {
 
           <Text style={styles.infoTexto}>
             Ativo: {tarefa.ativo ? 'sim' : 'não'}
+          </Text>
+
+          <Text style={styles.infoTexto}>
+            Confirmação: {tarefa.confirmacao === 'foto' ? 'com foto 📷' : 'simples'}
           </Text>
 
           <Text style={styles.infoTexto}>
@@ -406,14 +437,19 @@ export default function App() {
 
           {historico.map(oc => (
             <View key={oc.id} style={styles.itemHistorico}>
-              <Text style={styles.infoTexto}>
-                {NOMES_ESTADO[oc.estado] ?? oc.estado} — {oc.titulo}
-              </Text>
-              <Text style={styles.infoMenor}>
-                Prevista: {formatar(oc.previsto)}
-                {oc.insistencias > 0 ? ` · insistiu ${oc.insistencias}x` : ''}
-                {oc.concluidaEm ? `\nConcluída: ${formatar(oc.concluidaEm)}` : ''}
-              </Text>
+              {oc.foto && (
+                <Image source={{ uri: oc.foto }} style={styles.miniatura} />
+              )}
+              <View style={{ flex: 1 }}>
+                <Text style={styles.infoTexto}>
+                  {NOMES_ESTADO[oc.estado] ?? oc.estado} — {oc.titulo}
+                </Text>
+                <Text style={styles.infoMenor}>
+                  Prevista: {formatar(oc.previsto)}
+                  {oc.insistencias > 0 ? ` · insistiu ${oc.insistencias}x` : ''}
+                  {oc.concluidaEm ? `\nConcluída: ${formatar(oc.concluidaEm)}` : ''}
+                </Text>
+              </View>
             </View>
           ))}
         </View>
@@ -511,9 +547,25 @@ const styles = StyleSheet.create({
   },
 
   itemHistorico: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     borderTopWidth: 1,
     borderTopColor: '#ddd',
     paddingVertical: 8,
+  },
+
+  miniatura: {
+    width: 56,
+    height: 56,
+    borderRadius: 6,
+    backgroundColor: '#ddd',
+  },
+
+  escolhaConfirmacao: {
+    width: '100%',
+    marginTop: 0,
+    marginBottom: 12,
   },
 
   infoCodigo: {

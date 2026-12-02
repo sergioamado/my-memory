@@ -27,7 +27,13 @@
  *
  * O cálculo das ocorrências é feito pelo módulo nativo, no fuso
  * local do celular. O JS só valida e guarda.
+ *
+ * confirmacao: como o usuário prova que fez a tarefa
+ * - 'simples': basta confirmar no app;
+ * - 'foto': precisa tirar uma foto.
  */
+
+export const TIPOS_CONFIRMACAO = ['simples', 'foto'];
 
 export const TIPOS_RECORRENCIA = [
   'unica',
@@ -199,6 +205,7 @@ export function criarTarefa({
   descricao = '',
   inicio = new Date().toISOString(),
   recorrencia = { tipo: 'unica' },
+  confirmacao = 'simples',
 }) {
 
   if (!id) {
@@ -207,6 +214,10 @@ export function criarTarefa({
 
   if (!titulo) {
     erro('O título da tarefa é obrigatório.');
+  }
+
+  if (!TIPOS_CONFIRMACAO.includes(confirmacao)) {
+    erro(`Tipo de confirmação inválido: ${confirmacao}`);
   }
 
   const dataInicio = new Date(inicio);
@@ -225,6 +236,8 @@ export function criarTarefa({
     inicio: dataInicio.toISOString(),
 
     recorrencia: validarRecorrencia(recorrencia),
+
+    confirmacao,
 
     ativo: true,
 

@@ -13,6 +13,11 @@ import {
   carregarTarefas,
 } from '../storage/taskStorage';
 
+import {
+  apagarFoto,
+  salvarFoto,
+} from '../storage/photoStorage';
+
 
 /*
  * ============================================================
@@ -84,19 +89,57 @@ async function executarSincronizacao() {
 
 
 /*
+ * A tarefa desta ocorrência exige foto?
+ * (Se a tarefa não existir mais, vale a confirmação simples.)
+ */
+export async function exigeFoto(ocorrencia) {
+
+  const tarefas = await carregarTarefas();
+
+  const tarefa =
+    tarefas.find(t => t.id === ocorrencia.idTarefa);
+
+  return tarefa?.confirmacao === 'foto';
+}
+
+
+/*
  * ============================================================
  * CONFIRMAR QUE A TAREFA FOI FEITA
  * ============================================================
  *
  * Só vale para ocorrência pendente. Encerra a insistência no
  * nativo e registra no histórico.
+ *
+ * fotoTemporaria: URI devolvido pela câmera. Obrigatório quando
+ * a tarefa exige foto.
  */
-export async function confirmarOcorrencia(idOcorrencia) {
+export async function confirmarOcorrencia(
+  idOcorrencia,
+  { fotoTemporaria = null } = {}
+) {
+
+  const ocorrencia = await obterOcorrencia(idOcorrencia);
+
+  if (ocorrencia && await exigeFoto(ocorrencia) && !fotoTemporaria) {
+    throw new Error('Esta tarefa precisa de uma foto para ser concluída.');
+  }
+
+  /*
+   * A foto é guardada ANTES de concluir: se a cópia falhar, a
+   * tarefa continua pendente e o usuário pode tentar de novo.
+   */
+  const foto =
+    fotoTemporaria
+      ? await salvarFoto(fotoTemporaria, idOcorrencia)
+      : null;
 
   const confirmado =
     await MyModule.confirmarOcorrencia(idOcorrencia);
 
   if (!confirmado) {
+
+    apagarFoto(foto);
 
     /* Pode ter virado "perdida" enquanto o app estava aberto. */
     await sincronizar();
@@ -112,12 +155,15 @@ export async function confirmarOcorrencia(idOcorrencia) {
 
   const concluidaEm = new Date().toISOString();
 
-  await marcarConcluida(idOcorrencia, concluidaEm);
+  await marcarConcluida(idOcorrencia, concluidaEm, foto);
+
+  /* A cópia definitiva já está salva. */
+  apagarFoto(fotoTemporaria);
 
   /* O nativo já pode esquecer esta ocorrência. */
   MyModule.removerOcorrencias([idOcorrencia]);
 
-  console.log('OCORRÊNCIA CONCLUÍDA:', idOcorrencia);
+  console.log('OCORRÊNCIA CONCLUÍDA:', idOcorrencia, foto ?? '(sem foto)');
 
   return await obterOcorrencia(idOcorrencia);
 }
