@@ -35,6 +35,14 @@ import {
 } from '../../components/ui';
 import { useAparencia } from '../../context/AparenciaContext';
 import { escolherImagem } from '../../services/imagePickerService';
+import {
+  conectarDrive,
+  contarFotosNaFila,
+  desconectarDrive,
+  lerDrive,
+  mudarDrive,
+  processarFilaDrive,
+} from '../../services/driveService';
 import { apagarImagem } from '../../storage/imageStorage';
 import {
   descreverResumo,
@@ -72,6 +80,7 @@ export default function AjustesTela() {
       <ScrollView contentContainerStyle={estilos.conteudo}>
         <SecaoAparencia />
         <SecaoAgenda versao={versao} />
+        <SecaoDrive versao={versao} />
         <SecaoAlarmePadrao />
         <SecaoPermissoes versao={versao} />
 
@@ -371,6 +380,161 @@ function SecaoAgenda({ versao }) {
                     style={{ flex: 1 }}
                   />
                 )}
+            </View>
+          </>
+        )}
+      </Cartao>
+    </>
+  );
+}
+
+
+/*
+ * ------------------------------------------------------------
+ * GOOGLE DRIVE
+ * ------------------------------------------------------------
+ */
+const MOTIVOS_DRIVE = {
+  'sem-wifi': 'Aguardando Wi-Fi.',
+  'sem-internet': 'Sem internet no momento.',
+  reconectar: 'O Google pediu para conectar de novo.',
+  desligado: 'Envio automático desligado.',
+};
+
+function SecaoDrive({ versao }) {
+
+  const t = useTema();
+  const { avisar } = useApp();
+
+  const [config, setConfig] = useState(null);
+  const [naFila, setNaFila] = useState(0);
+  const [ocupado, setOcupado] = useState(false);
+
+  const carregar = useCallback(async () => {
+    setConfig(await lerDrive());
+    setNaFila(await contarFotosNaFila());
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      carregar().catch(console.error);
+    }, [carregar, versao])
+  );
+
+  const mudar = async (campos) => setConfig(await mudarDrive(campos));
+
+  const conectar = async () => {
+    setOcupado(true);
+    try {
+      if (await conectarDrive()) {
+        avisar('☁️ Google Drive conectado');
+        await carregar();
+        enviarAgora(true);
+      } else {
+        avisar('Conexão com o Drive cancelada.', 'info');
+      }
+    } catch (erro) {
+      Alert.alert(
+        'Não foi possível conectar',
+        `${erro.message ?? erro}\n\nConfira se o app está cadastrado no Google Cloud ` +
+        '(Drive API ativada e cliente OAuth Android com o pacote e o SHA-1 certos).'
+      );
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const desconectar = () => {
+    Alert.alert(
+      'Desconectar do Drive',
+      'As fotos já enviadas continuam no seu Drive. Para remover o acesso do app, ' +
+      'use também myaccount.google.com → Segurança → Apps de terceiros.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Desconectar',
+          style: 'destructive',
+          onPress: async () => {
+            await desconectarDrive();
+            await carregar();
+          },
+        },
+      ]
+    );
+  };
+
+  const enviarAgora = async (silencioso = false) => {
+    setOcupado(true);
+    try {
+      const r = await processarFilaDrive({ manual: true });
+      if (r.enviadas > 0) avisar(`☁️ ${r.enviadas} foto(s) enviada(s)`);
+      else if (!silencioso && r.motivo) avisar(MOTIVOS_DRIVE[r.motivo] ?? `Erro: ${r.erro ?? ''}`, 'info');
+      else if (!silencioso) avisar('Nenhuma foto para enviar.', 'info');
+      await carregar();
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  if (!config) return null;
+
+  return (
+    <>
+      <TituloSecao>☁️ Google Drive</TituloSecao>
+      <Cartao>
+        {!config.conectado ? (
+          <>
+            <Text style={[estilos.texto, { color: t.textoSuave }]}>
+              Envie as fotos de comprovação para uma pasta "MyMemory" no seu Google Drive
+              (uma subpasta por tarefa). As fotos continuam no celular. O app só tem acesso
+              aos arquivos que ele mesmo criar.
+            </Text>
+            <Botao texto="Conectar ao Google Drive" onPress={conectar} carregando={ocupado} style={{ marginTop: 12 }} />
+          </>
+        ) : (
+          <>
+            <Linha
+              titulo="✅ Conectado"
+              detalhe={
+                naFila > 0
+                  ? `${naFila} foto(s) aguardando envio`
+                  : 'Todas as fotos foram enviadas'
+              }
+            />
+            <Linha
+              titulo="Enviar automaticamente"
+              detalhe="Depois de confirmar uma tarefa com foto"
+              direita={
+                <Switch
+                  value={config.automatico}
+                  onValueChange={automatico => mudar({ automatico })}
+                  trackColor={{ true: t.primaria }}
+                  thumbColor="#ffffff"
+                />
+              }
+            />
+            <Linha
+              titulo="Só no Wi-Fi"
+              detalhe="Não usa os dados móveis"
+              direita={
+                <Switch
+                  value={config.soWifi}
+                  onValueChange={soWifi => mudar({ soWifi })}
+                  trackColor={{ true: t.primaria }}
+                  thumbColor="#ffffff"
+                />
+              }
+            />
+            <View style={estilos.acoes}>
+              <Botao
+                variante="neutra"
+                texto="Enviar agora"
+                onPress={() => enviarAgora(false)}
+                carregando={ocupado}
+                desativado={naFila === 0}
+                style={{ flex: 1 }}
+              />
+              <Botao variante="contorno" texto="Desconectar" onPress={desconectar} style={{ flex: 1, marginLeft: 10 }} />
             </View>
           </>
         )}

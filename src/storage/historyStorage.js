@@ -73,6 +73,14 @@ async function migrar(db) {
       PRAGMA user_version = 1;
     `);
   }
+
+  if (versao < 2) {
+    /* v2: ID da foto no Google Drive (null = ainda não enviada). */
+    await db.execAsync(`
+      ALTER TABLE ocorrencias ADD COLUMN driveId TEXT;
+      PRAGMA user_version = 2;
+    `);
+  }
 }
 
 
@@ -203,5 +211,28 @@ export async function listarHistoricoPeriodo(deISO, ateISO) {
       WHERE previsto >= $de AND previsto <= $ate
       ORDER BY previsto ASC`,
     { $de: deISO, $ate: ateISO }
+  );
+}
+
+
+/* Fotos de tarefas concluídas que ainda não foram para o Drive. */
+export async function listarFotosParaEnviar() {
+
+  const db = await banco();
+
+  return await db.getAllAsync(
+    `SELECT * FROM ocorrencias
+      WHERE estado = 'concluida' AND foto IS NOT NULL AND driveId IS NULL
+      ORDER BY concluidaEm ASC`
+  );
+}
+
+export async function marcarEnviadaDrive(id, driveId) {
+
+  const db = await banco();
+
+  await db.runAsync(
+    'UPDATE ocorrencias SET driveId = $driveId WHERE id = $id',
+    { $id: id, $driveId: driveId }
   );
 }

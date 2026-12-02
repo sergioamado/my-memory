@@ -4,6 +4,8 @@ import {
   Paths,
 } from 'expo-file-system';
 
+import { reduzirImagem } from '../services/imageService';
+
 /*
  * ============================================================
  * FOTOS DAS TAREFAS CONCLUÍDAS
@@ -36,11 +38,27 @@ function nomeArquivo(idOcorrencia) {
  */
 export async function salvarFoto(uriTemporario, idOcorrencia) {
 
-  const origem = new File(uriTemporario);
+  /*
+   * Reduz antes de guardar (máx. 1280 px, JPEG 70%): economiza
+   * espaço no celular e no Drive. Se falhar, guarda a original.
+   */
+  let reduzida = null;
+  try {
+    reduzida = await reduzirImagem(uriTemporario);
+  } catch (erro) {
+    console.warn('NÃO FOI POSSÍVEL REDUZIR A FOTO:', erro);
+  }
+
+  const origem = new File(reduzida ?? uriTemporario);
 
   const destino = new File(pastaFotos(), nomeArquivo(idOcorrencia));
 
   await origem.copy(destino, { overwrite: true });
+
+  /* A reduzida era só um passo intermediário. */
+  if (reduzida) {
+    try { new File(reduzida).delete(); } catch {}
+  }
 
   /*
    * O temporário é mantido: quem chama o apaga só depois que a

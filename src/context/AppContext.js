@@ -13,6 +13,7 @@ import { AppState, View } from 'react-native';
 import Aviso from '../components/Aviso';
 import { sincronizar } from '../services/occurrenceService';
 import { descreverResumo } from '../services/calendarService';
+import { processarFilaDrive } from '../services/driveService';
 
 
 /*
@@ -61,6 +62,16 @@ export function AppProvider({ children }) {
           emAndamento.current = null;
           setVersao(v => v + 1);
         }
+
+        /* Fotos de comprovação para o Drive (em segundo plano). */
+        processarFilaDrive()
+          .then(r => {
+            if (r.enviadas > 0) {
+              avisar(`☁️ ${r.enviadas} foto(s) enviada(s) ao Google Drive`, 'info');
+              setVersao(v => v + 1);
+            }
+          })
+          .catch(erro => console.error('ERRO NO ENVIO AO DRIVE:', erro));
       })();
     }
 

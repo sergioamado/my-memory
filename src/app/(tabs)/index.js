@@ -310,25 +310,27 @@ function VisaoCalendario({ versao, mapa }) {
         const fim = new Date(mes.getFullYear(), mes.getMonth() + 1, 0, 23, 59, 59, 999);
         const agora = new Date();
 
+        /*
+         * { 'AAAA-MM-DD': [{ idTarefa, estado }] } — um ponto por
+         * tarefa e estado ('previsto', 'concluida', 'perdida', 'pendente').
+         */
         const novos = {};
-        const marcar = (chave, campo) => {
-          novos[chave] = novos[chave] ?? {};
-          novos[chave][campo] = (novos[chave][campo] ?? 0) + 1;
+        const marcar = (chave, idTarefa, estado) => {
+          const lista = (novos[chave] ??= []);
+          if (!lista.some(m => m.idTarefa === idTarefa && m.estado === estado)) {
+            lista.push({ idTarefa, estado });
+          }
         };
 
         const historico = await listarHistoricoPeriodo(inicio.toISOString(), fim.toISOString());
         for (const oc of historico) {
-          const campo =
-            oc.estado === 'concluida' ? 'concluidas'
-              : oc.estado === 'perdida' ? 'perdidas'
-                : 'pendentes';
-          marcar(chaveDia(new Date(oc.previsto)), campo);
+          marcar(chaveDia(new Date(oc.previsto)), oc.idTarefa, oc.estado);
         }
 
         if (fim > agora) {
-          const contagem = await contarAlarmesPorDia(inicio > agora ? inicio : agora, fim);
-          for (const [chave, n] of Object.entries(contagem)) {
-            novos[chave] = { ...(novos[chave] ?? {}), previstos: n };
+          const porDia = await contarAlarmesPorDia(inicio > agora ? inicio : agora, fim);
+          for (const [chave, tarefas] of Object.entries(porDia)) {
+            for (const idTarefa of Object.keys(tarefas)) marcar(chave, idTarefa, 'previsto');
           }
         }
 
@@ -404,6 +406,7 @@ function VisaoCalendario({ versao, mapa }) {
         <CalendarioMes
           mes={mes}
           marcadores={marcadores}
+          mapa={mapa}
           selecionado={selecionado}
           onSelecionar={setSelecionado}
           onMudarMes={mudarMes}

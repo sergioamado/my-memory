@@ -164,6 +164,9 @@ export default function HistoricoTela() {
                   {info.icone} {info.texto} · {hora(oc.previsto)}
                   {oc.idTarefa?.startsWith('agenda:') ? ' · 📅' : ''}
                 </Text>
+                {oc.foto && oc.driveId && oc.driveId !== 'sem-arquivo' ? (
+                  <Text style={[estilos.detalhe, { color: t.textoFraco }]}>☁️ no Google Drive</Text>
+                ) : null}
                 {(oc.concluidaEm || oc.insistencias > 0) ? (
                   <Text style={[estilos.detalhe, { color: t.textoFraco }]}>
                     {oc.concluidaEm ? `Confirmada às ${hora(oc.concluidaEm)}` : ''}

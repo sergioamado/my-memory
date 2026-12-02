@@ -595,23 +595,24 @@ object AlarmScheduler {
     }
 
     /*
-     * Quantos alarmes tocam em cada dia (fuso local), para o
-     * calendário: { "2026-12-02": 3, ... }.
+     * Quantos alarmes de cada tarefa tocam em cada dia (fuso local),
+     * para o calendário: { "2026-12-02": { "idTarefa": 3, ... }, ... }.
      */
     fun previsaoPorDia(
         context: Context,
         de: Long,
         ate: Long
-    ): Map<String, Int> {
+    ): Map<String, Map<String, Int>> {
 
-        val contagem = sortedMapOf<String, Int>()
+        val contagem = sortedMapOf<String, MutableMap<String, Int>>()
         val zona = zona()
 
         for (dados in listarDados(context)) {
             percorrer(context, dados, de, ate, 50_000) { horario, _ ->
                 val dia =
                     java.time.Instant.ofEpochMilli(horario).atZone(zona).toLocalDate().toString()
-                contagem[dia] = (contagem[dia] ?: 0) + 1
+                val doDia = contagem.getOrPut(dia) { mutableMapOf() }
+                doDia[dados.idAlarme] = (doDia[dados.idAlarme] ?: 0) + 1
             }
         }
 

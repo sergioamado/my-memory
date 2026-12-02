@@ -7,14 +7,111 @@ import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import java.time.Instant
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 class MyModule : Module() {
 
+    /* Autorização do Drive esperando a tela de consentimento. */
+    private var autorizacaoPendente: Promise? = null
+
     override fun definition() = ModuleDefinition {
 
         Name("MyModule")
+
+
+        /*
+         * GOOGLE DRIVE
+         *
+         * autorizarDrive(interativo): token de acesso (escopo
+         * drive.file) ou null. Interativo = pode mostrar a tela do
+         * Google para escolher a conta / aceitar.
+         */
+        AsyncFunction("autorizarDrive") {
+            interativo: Boolean,
+            promise: Promise ->
+
+            val activity = appContext.currentActivity
+            val context = activity ?: appContext.reactContext
+
+            if (context == null) {
+                promise.resolve(null)
+                return@AsyncFunction
+            }
+
+            Drive.autorizar(
+                context,
+                onToken = { promise.resolve(it) },
+                onPrecisaTela = { remetente ->
+                    if (interativo && activity != null) {
+                        autorizacaoPendente?.resolve(null)
+                        autorizacaoPendente = promise
+                        try {
+                            activity.startIntentSenderForResult(
+                                remetente, Drive.REQUEST_AUTORIZACAO, null, 0, 0, 0
+                            )
+                        } catch (e: Exception) {
+                            autorizacaoPendente = null
+                            promise.reject("DRIVE_ERRO", e.message, e)
+                        }
+                    } else {
+                        promise.resolve(null)
+                    }
+                },
+                onErro = { promise.reject("DRIVE_ERRO", it.message ?: "Falha na autorização", it) }
+            )
+        }
+
+        OnActivityResult { activity, payload ->
+            if (payload.requestCode != Drive.REQUEST_AUTORIZACAO) return@OnActivityResult
+
+            val promessa = autorizacaoPendente ?: return@OnActivityResult
+            autorizacaoPendente = null
+
+            /*
+             * Mesmo com RESULT_CANCELED o Intent pode trazer o erro
+             * (ex.: app não registrado no Google Cloud).
+             */
+            try {
+                promessa.resolve(Drive.tokenDoResultado(activity, payload.data))
+            } catch (e: Exception) {
+                promessa.reject("DRIVE_ERRO", e.message, e)
+            }
+        }
+
+        /*
+         * Envia a foto para MyMemory/<tarefa>/<nomeArquivo>.
+         * Retorna o ID no Drive. Erro "TOKEN_INVALIDO" = pedir
+         * token novo.
+         */
+        AsyncFunction("enviarFotoDrive") {
+            token: String,
+            nomeTarefa: String,
+            nomeArquivo: String,
+            uriArquivo: String ->
+
+            val context =
+                appContext.reactContext
+                    ?: throw IllegalStateException("Sem contexto")
+
+            return@AsyncFunction Drive.enviarFoto(context, token, nomeTarefa, nomeArquivo, uriArquivo)
+        }
+
+        Function("estaNoWifi") {
+            val context = appContext.reactContext ?: return@Function false
+            return@Function Drive.estaNoWifi(context)
+        }
+
+        Function("temInternet") {
+            val context = appContext.reactContext ?: return@Function false
+            return@Function Drive.temInternet(context)
+        }
+
+        Function("limparCacheDrive") {
+            appContext.reactContext?.let { Drive.limparCachePastas(it) }
+            return@Function true
+        }
 
 
         /*
@@ -182,14 +279,14 @@ class MyModule : Module() {
             )
         }
 
-        /* Quantos alarmes por dia (fuso local): { 'AAAA-MM-DD': n }. */
+        /* Alarmes por dia e tarefa (fuso local): { 'AAAA-MM-DD': { idTarefa: n } }. */
         AsyncFunction("contarPrevisaoPorDia") {
             deISO: String,
             ateISO: String ->
 
             val context =
                 appContext.reactContext
-                    ?: return@AsyncFunction emptyMap<String, Int>()
+                    ?: return@AsyncFunction emptyMap<String, Map<String, Int>>()
 
             return@AsyncFunction AlarmScheduler.previsaoPorDia(
                 context,

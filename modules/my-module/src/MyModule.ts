@@ -81,6 +81,26 @@ declare class MyModule
   extends NativeModule<MyModuleEvents> {
 
   /**
+   * Token do Google Drive (escopo drive.file) ou null.
+   * interativo: pode mostrar a tela do Google (conta / consentimento).
+   */
+  autorizarDrive(interativo: boolean): Promise<string | null>;
+
+  /** Envia a foto para MyMemory/<tarefa>/<nomeArquivo>; retorna o ID no Drive. */
+  enviarFotoDrive(
+    token: string,
+    nomeTarefa: string,
+    nomeArquivo: string,
+    uriArquivo: string
+  ): Promise<string>;
+
+  estaNoWifi(): boolean;
+  temInternet(): boolean;
+
+  /** Esquece os IDs das pastas (ex.: trocou de conta). */
+  limparCacheDrive(): boolean;
+
+  /**
    * Agenda o alarme conforme a regra de recorrência (JSON do
    * campo `recorrencia` da tarefa). Retorna o horário da primeira
    * ocorrência (ISO 8601) ou null se não foi possível agendar.
@@ -130,8 +150,8 @@ declare class MyModule
   /** Alarmes (app e agenda) que vão tocar entre duas datas ISO. */
   listarPrevisaoAlarmes(deISO: string, ateISO: string): Promise<AlarmePrevisto[]>;
 
-  /** Quantos alarmes tocam por dia (fuso local): { 'AAAA-MM-DD': n }. */
-  contarPrevisaoPorDia(deISO: string, ateISO: string): Promise<Record<string, number>>;
+  /** Alarmes por dia e tarefa (fuso local): { 'AAAA-MM-DD': { idTarefa: n } }. */
+  contarPrevisaoPorDia(deISO: string, ateISO: string): Promise<Record<string, Record<string, number>>>;
 
   /** Eventos que viraram tarefa. */
   listarTarefasAgenda(): Promise<TarefaAgendaNativa[]>;

@@ -369,7 +369,7 @@ export async function listarAlarmesPeriodo(de, ate) {
   return await MyModule.listarPrevisaoAlarmes(de.toISOString(), ate.toISOString());
 }
 
-/* Quantos alarmes por dia (fuso local): { 'AAAA-MM-DD': n } */
+/* Alarmes por dia e tarefa (fuso local): { 'AAAA-MM-DD': { idTarefa: n } } */
 export async function contarAlarmesPorDia(de, ate) {
   return await MyModule.contarPrevisaoPorDia(de.toISOString(), ate.toISOString());
 }

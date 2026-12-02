@@ -20,10 +20,16 @@ const INICIAIS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
  * ============================================================
  *
  * mes: Date (qualquer dia do mês mostrado)
- * marcadores: { 'AAAA-MM-DD': { previstos, concluidas, perdidas, pendentes } }
+ * marcadores: { 'AAAA-MM-DD': [{ idTarefa, estado }] }
+ *   estado: 'previsto' | 'concluida' | 'perdida' | 'pendente'
+ * mapa: { idTarefa: tarefa } — cada ponto usa a cor da tarefa.
  * selecionado: Date
+ *
+ * Ponto cheio = vai tocar ou concluída; anel = perdida ou pendente.
  */
-export default function CalendarioMes({ mes, marcadores, selecionado, onSelecionar, onMudarMes }) {
+const MAX_PONTOS = 4;
+
+export default function CalendarioMes({ mes, marcadores, mapa = {}, selecionado, onSelecionar, onMudarMes }) {
 
   const t = useTema();
 
@@ -76,7 +82,7 @@ export default function CalendarioMes({ mes, marcadores, selecionado, onSelecion
             if (!dia) return <View key={j} style={estilos.celula} />;
 
             const chave = chaveDia(dia);
-            const marca = marcadores[chave] ?? {};
+            const marcas = marcadores[chave] ?? [];
             const ehHoje = chave === hojeChave;
             const ehSel = chave === selChave;
 
@@ -111,10 +117,20 @@ export default function CalendarioMes({ mes, marcadores, selecionado, onSelecion
                 </View>
 
                 <View style={estilos.pontos}>
-                  {marca.concluidas ? <View style={[estilos.ponto, { backgroundColor: t.sucesso }]} /> : null}
-                  {marca.perdidas ? <View style={[estilos.ponto, { backgroundColor: t.perigo }]} /> : null}
-                  {marca.pendentes ? <View style={[estilos.ponto, { backgroundColor: t.alerta }]} /> : null}
-                  {marca.previstos ? <View style={[estilos.ponto, { backgroundColor: t.primaria }]} /> : null}
+                  {pontosDoDia(marcas, mapa, t).slice(0, MAX_PONTOS).map((p, k) => (
+                    <View
+                      key={k}
+                      style={[
+                        estilos.ponto,
+                        p.cheio
+                          ? { backgroundColor: p.cor, borderColor: p.cor }
+                          : { backgroundColor: 'transparent', borderColor: p.cor },
+                      ]}
+                    />
+                  ))}
+                  {pontosDoDia(marcas, mapa, t).length > MAX_PONTOS ? (
+                    <Text style={[estilos.mais, { color: t.textoSuave }]}>+</Text>
+                  ) : null}
                 </View>
               </TouchableOpacity>
             );
@@ -123,10 +139,9 @@ export default function CalendarioMes({ mes, marcadores, selecionado, onSelecion
       ))}
 
       <View style={estilos.legenda}>
-        <Legenda cor={t.primaria} texto="vai tocar" />
-        <Legenda cor={t.sucesso} texto="concluída" />
-        <Legenda cor={t.perigo} texto="perdida" />
-        <Legenda cor={t.alerta} texto="pendente" />
+        <Legenda cheio cor={t.textoSuave} texto="vai tocar / concluída" />
+        <Legenda cor={t.textoSuave} texto="perdida / pendente" />
+        <Text style={{ color: t.textoFraco, fontSize: 12 }}>cor = cor da tarefa (cinza = sem cor)</Text>
       </View>
 
     </View>
@@ -134,11 +149,37 @@ export default function CalendarioMes({ mes, marcadores, selecionado, onSelecion
 }
 
 
-function Legenda({ cor, texto }) {
+/*
+ * Pontos de um dia: um por combinação de cor + tipo (cheio = vai
+ * tocar/concluída, anel = perdida/pendente). Tarefas com cor própria
+ * vêm primeiro; sem cor = cinza neutro (para as coloridas se
+ * destacarem).
+ */
+function pontosDoDia(marcas, mapa, t) {
+
+  const vistos = new Map();
+
+  for (const m of marcas) {
+    const tarefa = mapa[m.idTarefa];
+    const corPropria = tarefa?.cor ?? tarefa?.corAgenda ?? null;
+    const cor = corPropria ?? t.textoFraco;
+    const cheio = m.estado === 'previsto' || m.estado === 'concluida';
+    const chave = `${cor}|${cheio}`;
+
+    if (!vistos.has(chave)) {
+      vistos.set(chave, { cor, cheio, colorida: !!corPropria });
+    }
+  }
+
+  return [...vistos.values()].sort((a, b) => Number(b.colorida) - Number(a.colorida));
+}
+
+
+function Legenda({ cor, texto, cheio }) {
   const t = useTema();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-      <View style={[estilos.ponto, { backgroundColor: cor }]} />
+      <View style={[estilos.ponto, { borderColor: cor, backgroundColor: cheio ? cor : 'transparent' }]} />
       <Text style={{ color: t.textoSuave, fontSize: 12 }}>{texto}</Text>
     </View>
   );
@@ -203,13 +244,21 @@ const estilos = StyleSheet.create({
     flexDirection: 'row',
     gap: 3,
     marginTop: 3,
-    height: 6,
+    height: 8,
+    alignItems: 'center',
   },
 
   ponto: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    borderWidth: 1.5,
+  },
+
+  mais: {
+    fontSize: 10,
+    lineHeight: 8,
+    fontWeight: 'bold',
   },
 
   legenda: {

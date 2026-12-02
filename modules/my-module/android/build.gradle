@@ -18,6 +18,9 @@ android {
 }
 
 dependencies {
+  // Autorização Google (AuthorizationClient) para enviar fotos ao Drive
+  implementation 'com.google.android.gms:play-services-auth:21.3.0'
+
   // Testes unitários do cálculo de recorrência (Recorrencia.kt)
   testImplementation 'junit:junit:4.13.2'
 }

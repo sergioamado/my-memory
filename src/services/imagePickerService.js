@@ -1,13 +1,14 @@
 import * as ImagePicker from 'expo-image-picker';
 
 import { salvarImagem } from '../storage/imageStorage';
+import { reduzirImagem } from './imageService';
 
 /*
  * Escolhe uma imagem da galeria e guarda uma cópia no app.
  * quadrada: recorte 1:1 (imagem do alarme).
  * Retorna o URI da cópia, ou null se o usuário cancelou.
  */
-export async function escolherImagem(nome, { quadrada = false } = {}) {
+export async function escolherImagem(nome, { quadrada = false, maximo = quadrada ? 800 : 1600 } = {}) {
 
   const resultado =
     await ImagePicker.launchImageLibraryAsync({
@@ -21,5 +22,13 @@ export async function escolherImagem(nome, { quadrada = false } = {}) {
     return null;
   }
 
-  return await salvarImagem(resultado.assets[0].uri, nome);
+  /* Reduz antes de guardar (economiza espaço). */
+  let uri = resultado.assets[0].uri;
+  try {
+    uri = await reduzirImagem(uri, { maximo, qualidade: 0.8 });
+  } catch (erro) {
+    console.warn('NÃO FOI POSSÍVEL REDUZIR A IMAGEM:', erro);
+  }
+
+  return await salvarImagem(uri, nome);
 }

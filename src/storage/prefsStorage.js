@@ -67,3 +67,32 @@ export async function lerAparencia() {
 export async function salvarAparencia(aparencia) {
   await AsyncStorage.setItem(CHAVE_APARENCIA, JSON.stringify(aparencia));
 }
+
+
+/*
+ * GOOGLE DRIVE
+ *
+ * conectado: o usuário autorizou o app no Google;
+ * automatico: envia as fotos sozinho depois de confirmar;
+ * soWifi: só envia no Wi-Fi.
+ */
+const CHAVE_DRIVE = '@mymemory:drive';
+
+export const DRIVE_PADRAO = {
+  conectado: false,
+  automatico: true,
+  soWifi: true,
+};
+
+export async function lerDrive() {
+  try {
+    const json = await AsyncStorage.getItem(CHAVE_DRIVE);
+    return { ...DRIVE_PADRAO, ...(json ? JSON.parse(json) : {}) };
+  } catch {
+    return DRIVE_PADRAO;
+  }
+}
+
+export async function salvarDrive(drive) {
+  await AsyncStorage.setItem(CHAVE_DRIVE, JSON.stringify(drive));
+}
