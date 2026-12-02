@@ -32,6 +32,21 @@ async function agendarTarefaNoAndroid(tarefa) {
 }
 
 
+/* Tarefas importadas da agenda: título e horário vêm de lá. */
+function ehDaAgenda(tarefa) {
+  return tarefa?.origem === 'agenda';
+}
+
+function recusarSeDaAgenda(tarefa, acao) {
+  if (ehDaAgenda(tarefa)) {
+    throw new Error(
+      `Esta tarefa vem da agenda do celular: para ${acao}, ` +
+      'altere o evento na agenda (ou desligue o alarme).'
+    );
+  }
+}
+
+
 /*
  * CRIAR TAREFA COM ALARME
  */
@@ -89,6 +104,8 @@ export function obterProximaOcorrencia(idAlarme) {
  */
 export async function pularProximaOcorrencia(tarefa) {
 
+  recusarSeDaAgenda(tarefa, 'pular uma ocorrência');
+
   const proxima =
     await MyModule.pularProximaOcorrencia(tarefa.id);
 
@@ -106,6 +123,13 @@ export async function pularProximaOcorrencia(tarefa) {
  * EXCLUIR TAREFA
  */
 export async function excluirTarefa(idAlarme) {
+
+  if (idAlarme.startsWith('agenda:')) {
+    throw new Error(
+      'Esta tarefa vem da agenda do celular: apague o evento na ' +
+      'agenda, desmarque a agenda ou desligue o alarme.'
+    );
+  }
 
   const cancelado =
     await MyModule.cancelarAlarme(idAlarme);
@@ -142,6 +166,8 @@ export async function editarTarefa(
   tarefaAtualizada,
   tarefaAnterior
 ) {
+
+  recusarSeDaAgenda(tarefaAnterior, 'editar');
 
   console.log('EDITANDO TAREFA:', tarefaAnterior.id);
 
@@ -201,8 +227,11 @@ export async function alterarConfigAlarme(tarefa, alarme) {
 
   const config = validarAlarme(alarme);
 
-  /* Desligada: só guarda, vale quando for ligada de novo. */
-  if (tarefa.habilitada !== false) {
+  /*
+   * Desligada: só guarda, vale quando for ligada de novo.
+   * (Da agenda: o nativo guarda sempre, para os reagendamentos.)
+   */
+  if (tarefa.habilitada !== false || ehDaAgenda(tarefa)) {
     await MyModule.atualizarConfigAlarme(tarefa.id, JSON.stringify(config));
   }
 
@@ -217,6 +246,18 @@ export async function alterarConfigAlarme(tarefa, alarme) {
  * confirmação (não faz sentido insistir numa tarefa desligada).
  */
 export async function desativarTarefa(tarefa) {
+
+  if (ehDaAgenda(tarefa)) {
+    await MyModule.definirEventoDesativado(tarefa.id, true);
+    await removerPendentesDaTarefa(tarefa.id);
+
+    return await atualizarTarefa({
+      ...tarefa,
+      habilitada: false,
+      ativo: false,
+      proximaOcorrencia: null,
+    });
+  }
 
   const cancelado =
     await MyModule.cancelarAlarme(tarefa.id);
@@ -248,6 +289,19 @@ export async function desativarTarefa(tarefa) {
  */
 export async function ativarTarefa(tarefa) {
 
+  if (ehDaAgenda(tarefa)) {
+    await MyModule.definirEventoDesativado(tarefa.id, false);
+
+    const proximaAgenda = MyModule.obterProximaOcorrencia(tarefa.id);
+
+    return await atualizarTarefa({
+      ...tarefa,
+      habilitada: true,
+      ativo: proximaAgenda != null,
+      proximaOcorrencia: proximaAgenda,
+    });
+  }
+
   const proxima =
     await agendarTarefaNoAndroid(tarefa);
 
@@ -266,4 +320,40 @@ export async function ativarTarefa(tarefa) {
     ativo: true,
     proximaOcorrencia: proxima,
   });
+}
+
+
+/*
+ * TIPO DE CONFIRMAÇÃO ('simples' | 'foto')
+ *
+ * Só muda o que o app exige ao confirmar; não mexe no alarme.
+ */
+export async function alterarConfirmacao(tarefa, confirmacao) {
+
+  if (!['simples', 'foto'].includes(confirmacao)) {
+    throw new Error(`Tipo de confirmação inválido: ${confirmacao}`);
+  }
+
+  return await atualizarTarefa({ ...tarefa, confirmacao });
+}
+
+
+/*
+ * ALARMES DE HOJE
+ *
+ * Tudo o que ainda vai tocar até o fim do dia, do app e da
+ * agenda, em ordem de horário:
+ * [{ idTarefa, titulo, origem: 'app' | 'agenda', horario, adiado }]
+ */
+export async function listarAlarmesDeHoje() {
+
+  const agora = new Date();
+
+  const fimDoDia = new Date(agora);
+  fimDoDia.setHours(23, 59, 59, 999);
+
+  return await MyModule.listarPrevisaoAlarmes(
+    agora.toISOString(),
+    fimDoDia.toISOString()
+  );
 }

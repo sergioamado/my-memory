@@ -46,6 +46,10 @@ class BootReceiver : BroadcastReceiver() {
 
                 /* Tarefas pendentes voltam a insistir. */
                 Ocorrencias.reagendarInsistencias(context)
+
+                /* Eventos da agenda: confere mudanças e volta a observar. */
+                Agenda.reconciliar(context)
+                Agenda.agendarObservador(context)
             }
         }
     }

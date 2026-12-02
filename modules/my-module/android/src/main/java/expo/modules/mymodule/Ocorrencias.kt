@@ -383,6 +383,11 @@ object Ocorrencias {
     ): Ocorrencia? =
         prefs(context).getString(id, null)?.let(Ocorrencia::deJson)
 
+    fun temPendente(
+        context: Context,
+        idAlarme: String
+    ): Boolean = pendenteDaTarefa(context, idAlarme) != null
+
     private fun pendenteDaTarefa(
         context: Context,
         idAlarme: String

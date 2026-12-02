@@ -18,6 +18,8 @@ import {
   salvarFoto,
 } from '../storage/photoStorage';
 
+import { sincronizarAgenda } from './calendarService';
+
 
 /*
  * ============================================================
@@ -47,6 +49,15 @@ export function sincronizar() {
 }
 
 async function executarSincronizacao() {
+
+  /* Eventos novos / alterados / apagados na agenda do celular. */
+  let agenda = null;
+
+  try {
+    agenda = await sincronizarAgenda();
+  } catch (erro) {
+    console.error('ERRO AO SINCRONIZAR A AGENDA:', erro);
+  }
 
   const nativas = MyModule.obterOcorrencias();
 
@@ -85,6 +96,9 @@ async function executarSincronizacao() {
     `${nativas.length} ocorrência(s) do nativo,`,
     `${finalizadas.length} finalizada(s)`
   );
+
+  /* Resumo da agenda: { eventos, novos, atualizados, removidos } */
+  return { agenda };
 }
 
 

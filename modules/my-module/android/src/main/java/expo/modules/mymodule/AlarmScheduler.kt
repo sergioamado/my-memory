@@ -331,18 +331,13 @@ object AlarmScheduler {
         val disparos =
             if (dados.adiado) dados.disparos else dados.disparos + 1
 
-        val regra = lerRegra(dados.recorrenciaJson)
-
         val proxima =
-            regra?.let {
-                Recorrencia.proxima(
-                    regra = it,
-                    depoisDe = maxOf(System.currentTimeMillis(), dados.timestamp),
-                    inicio = dados.inicio,
-                    disparos = disparos,
-                    zona = zona()
-                )
-            }
+            calcularProxima(
+                context,
+                dados,
+                depoisDe = maxOf(System.currentTimeMillis(), dados.timestamp),
+                disparos = disparos
+            )
 
         if (proxima == null) {
             removerDados(context, dados.idAlarme)
@@ -382,7 +377,8 @@ object AlarmScheduler {
 
         val dados = obterDados(context, idAlarme) ?: return null
 
-        val regra = lerRegra(dados.recorrenciaJson)
+        /* Evento da agenda: quem manda é a agenda. */
+        if (Agenda.eDaAgenda(idAlarme)) return dados.timestamp
 
         val agora = System.currentTimeMillis()
 
@@ -394,15 +390,7 @@ object AlarmScheduler {
             if (dados.adiado) agora else maxOf(agora, dados.timestamp)
 
         val proxima =
-            regra?.let {
-                Recorrencia.proxima(
-                    regra = it,
-                    depoisDe = depoisDe,
-                    inicio = dados.inicio,
-                    disparos = dados.disparos,
-                    zona = zona()
-                )
-            }
+            calcularProxima(context, dados, depoisDe, dados.disparos)
 
         if (proxima == null) {
             cancelar(context, idAlarme)
@@ -537,12 +525,17 @@ object AlarmScheduler {
 
             val atrasado = agora + 10_000L + indice * 1_000L
 
-            val regra = lerRegra(dados.recorrenciaJson)
+            val regra =
+                if (Agenda.eDaAgenda(dados.idAlarme)) null
+                else lerRegra(dados.recorrenciaJson)
 
             val timestamp: Long? =
                 when {
                     dados.adiado ->
                         if (dados.timestamp > agora) dados.timestamp else atrasado
+
+                    Agenda.eDaAgenda(dados.idAlarme) ->
+                        calcularProxima(context, dados, agora, dados.disparos)
 
                     regra == null || regra.tipo == "unica" ->
                         if (dados.timestamp > agora) dados.timestamp else atrasado
@@ -562,6 +555,90 @@ object AlarmScheduler {
             } else {
                 agendar(context, dados.copy(timestamp = timestamp))
             }
+        }
+    }
+
+
+    /*
+     * ============================================================
+     * PREVISÃO (alarmes que vão tocar num período)
+     * ============================================================
+     *
+     * Todos os alarmes ativos (do app e da agenda) com horário
+     * entre `de` e `ate`. Recorrentes aparecem uma vez por
+     * ocorrência (ex.: intervalo de 1 h = vários no dia).
+     */
+    fun previsao(
+        context: Context,
+        de: Long,
+        ate: Long,
+        limitePorAlarme: Int = 1_500
+    ): List<Map<String, Any?>> {
+
+        val lista = mutableListOf<Map<String, Any?>>()
+
+        for (dados in listarDados(context)) {
+
+            var horario: Long? = dados.timestamp
+            var disparos = dados.disparos
+            var primeiro = true
+            var n = 0
+            var voltas = 0
+
+            while (horario != null && horario <= ate && n < limitePorAlarme && voltas++ < 1_000) {
+
+                if (horario >= de) {
+                    lista.add(
+                        mapOf(
+                            "idTarefa" to dados.idAlarme,
+                            "titulo" to dados.titulo,
+                            "origem" to if (Agenda.eDaAgenda(dados.idAlarme)) "agenda" else "app",
+                            "horario" to java.time.Instant.ofEpochMilli(horario).toString(),
+                            "adiado" to (primeiro && dados.adiado)
+                        )
+                    )
+                    n++
+                }
+
+                /* Um adiamento não conta como ocorrência. */
+                if (!(primeiro && dados.adiado)) disparos++
+                primeiro = false
+
+                horario = calcularProxima(context, dados, horario, disparos)
+            }
+        }
+
+        return lista.sortedBy { it["horario"] as String }
+    }
+
+
+    /*
+     * Próximo disparo depois de `depoisDe`: pela regra de
+     * recorrência ou, para eventos da agenda, pela própria agenda.
+     */
+    private fun calcularProxima(
+        context: Context,
+        dados: DadosAlarme,
+        depoisDe: Long,
+        disparos: Int
+    ): Long? {
+
+        if (Agenda.eDaAgenda(dados.idAlarme)) {
+            return Agenda.proximoAlarme(
+                context,
+                dados.idAlarme.removePrefix(Agenda.PREFIXO),
+                depoisDe
+            )
+        }
+
+        return lerRegra(dados.recorrenciaJson)?.let {
+            Recorrencia.proxima(
+                regra = it,
+                depoisDe = depoisDe,
+                inicio = dados.inicio,
+                disparos = disparos,
+                zona = zona()
+            )
         }
     }
 

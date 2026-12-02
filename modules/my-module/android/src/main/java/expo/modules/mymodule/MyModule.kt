@@ -83,6 +83,11 @@ class MyModule : Module() {
 
             Ocorrencias.atualizarConfig(context, idAlarme, config)
 
+            /* Evento da agenda: guarda para os próximos reagendamentos. */
+            if (Agenda.eDaAgenda(idAlarme)) {
+                Agenda.salvarConfig(context, idAlarme, config)
+            }
+
             return@AsyncFunction AlarmScheduler.atualizarConfig(context, idAlarme, config)
         }
 
@@ -109,6 +114,93 @@ class MyModule : Module() {
 
         Function("pararPreviaSom") {
             Sons.pararPrevia()
+        }
+
+
+        /*
+         * AGENDA DO CELULAR (Google Agenda)
+         *
+         * A permissão READ_CALENDAR é pedida pelo JS.
+         */
+
+        Function("podeLerAgenda") {
+            val context =
+                appContext.reactContext
+                    ?: return@Function false
+
+            return@Function Agenda.podeLer(context)
+        }
+
+        /* [{ id, nome, conta, cor, visivel, selecionada }] */
+        AsyncFunction("listarAgendasCelular") {
+            val context =
+                appContext.reactContext
+                    ?: return@AsyncFunction emptyList<Map<String, Any?>>()
+
+            return@AsyncFunction Agenda.listarAgendas(context)
+        }
+
+        /* Escolhe as agendas importadas e reconcilia na hora. */
+        AsyncFunction("definirAgendasSelecionadas") {
+            ids: List<String> ->
+
+            val context =
+                appContext.reactContext
+                    ?: return@AsyncFunction false
+
+            return@AsyncFunction Agenda.definirAgendas(context, ids)
+        }
+
+        /* Lê a agenda e atualiza os alarmes dos eventos. */
+        AsyncFunction("sincronizarAgenda") {
+            val context =
+                appContext.reactContext
+                    ?: return@AsyncFunction false
+
+            val resumo = Agenda.reconciliar(context)
+            Agenda.agendarObservador(context)
+            return@AsyncFunction resumo
+        }
+
+
+        /*
+         * Alarmes (do app e da agenda) que vão tocar entre duas
+         * datas ISO 8601: [{ idTarefa, titulo, origem, horario, adiado }].
+         */
+        AsyncFunction("listarPrevisaoAlarmes") {
+            deISO: String,
+            ateISO: String ->
+
+            val context =
+                appContext.reactContext
+                    ?: return@AsyncFunction emptyList<Map<String, Any?>>()
+
+            return@AsyncFunction AlarmScheduler.previsao(
+                context,
+                Instant.parse(deISO).toEpochMilli(),
+                Instant.parse(ateISO).toEpochMilli()
+            )
+        }
+
+        /* Eventos que viraram tarefa (o JS espelha na lista). */
+        AsyncFunction("listarTarefasAgenda") {
+            val context =
+                appContext.reactContext
+                    ?: return@AsyncFunction emptyList<Map<String, Any?>>()
+
+            return@AsyncFunction Agenda.listarTarefas(context)
+        }
+
+        /* Desliga / liga o alarme de um evento da agenda. */
+        AsyncFunction("definirEventoDesativado") {
+            idAlarme: String,
+            desativado: Boolean ->
+
+            val context =
+                appContext.reactContext
+                    ?: return@AsyncFunction false
+
+            return@AsyncFunction Agenda.definirDesativado(context, idAlarme, desativado)
         }
 
 

@@ -38,6 +38,45 @@ export type SomAlarme = {
   uri: string;
 };
 
+export type AgendaCelular = {
+  id: string;
+  nome: string;
+  conta: string;
+  /** '#RRGGBB' */
+  cor: string;
+  visivel: boolean;
+  selecionada: boolean;
+};
+
+export type TarefaAgendaNativa = {
+  /** 'agenda:<idEvento>' */
+  id: string;
+  idEvento: string;
+  titulo: string;
+  idAgenda: string;
+  nomeAgenda: string | null;
+  desativado: boolean;
+  /** ISO 8601 do próximo alarme, ou null */
+  proxima: string | null;
+};
+
+export type ResumoAgenda = {
+  /** eventos importados no total */
+  eventos: number;
+  novos: number;
+  atualizados: number;
+  removidos: number;
+};
+
+export type AlarmePrevisto = {
+  idTarefa: string;
+  titulo: string;
+  origem: 'agenda' | 'app';
+  /** ISO 8601 */
+  horario: string;
+  adiado: boolean;
+};
+
 declare class MyModule
   extends NativeModule<MyModuleEvents> {
 
@@ -75,6 +114,27 @@ declare class MyModule
   ): Promise<boolean>;
 
   pararPreviaSom(): void;
+
+  /** Permissão READ_CALENDAR concedida? */
+  podeLerAgenda(): boolean;
+
+  /** Agendas do celular (Google Agenda sincronizado e outras). */
+  listarAgendasCelular(): Promise<AgendaCelular[]>;
+
+  /** Escolhe as agendas importadas e reconcilia os alarmes. */
+  definirAgendasSelecionadas(ids: string[]): Promise<ResumoAgenda>;
+
+  /** Lê a agenda e atualiza os alarmes dos eventos. */
+  sincronizarAgenda(): Promise<ResumoAgenda>;
+
+  /** Alarmes (app e agenda) que vão tocar entre duas datas ISO. */
+  listarPrevisaoAlarmes(deISO: string, ateISO: string): Promise<AlarmePrevisto[]>;
+
+  /** Eventos que viraram tarefa. */
+  listarTarefasAgenda(): Promise<TarefaAgendaNativa[]>;
+
+  /** Desliga / liga o alarme de um evento da agenda. */
+  definirEventoDesativado(idAlarme: string, desativado: boolean): Promise<boolean>;
 
   /**
    * Pula só a próxima ocorrência. Retorna o novo horário (ISO 8601)
