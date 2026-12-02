@@ -52,6 +52,7 @@ import {
 import { carregarTarefas } from './src/storage/taskStorage';
 
 import ConfirmacaoTela from './src/screens/ConfirmacaoTela';
+import AlarmesTela from './src/screens/AlarmesTela';
 import ConfigAlarmeEditor from './src/components/ConfigAlarmeEditor';
 import Aviso from './src/components/Aviso';
 
@@ -221,6 +222,8 @@ export default function App() {
   /* Tudo o que ainda toca hoje (app + agenda). */
   const [alarmesHoje, setAlarmesHoje] = useState([]);
   const [verTodosHoje, setVerTodosHoje] = useState(false);
+  /* Tela de ligar / desligar alarmes aberta. */
+  const [gerenciando, setGerenciando] = useState(false);
   /* Aviso que some sozinho: { texto, tipo } */
   const [aviso, setAviso] = useState(null);
 
@@ -495,6 +498,21 @@ export default function App() {
   });
 
 
+  if (gerenciando) {
+    return (
+      <View style={{ flex: 1 }}>
+        <AlarmesTela
+          onAviso={mostrarAviso}
+          onFechar={() => {
+            setGerenciando(false);
+            recarregar();
+          }}
+        />
+        <Aviso aviso={aviso} onFechar={fecharAviso} />
+      </View>
+    );
+  }
+
   if (confirmando) {
     return (
       <ConfirmacaoTela
@@ -549,6 +567,14 @@ export default function App() {
         <Text style={[styles.infoMenor, { marginTop: 6 }]}>
           📅 da agenda · 📱 do app
         </Text>
+
+        <View style={styles.linha}>
+          <Acao
+            cor="#34495e"
+            texto="🔕 Ligar / desligar alarmes"
+            onPress={() => setGerenciando(true)}
+          />
+        </View>
       </View>
 
       {pendentes.length > 0 && (
